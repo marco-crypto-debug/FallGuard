@@ -2,6 +2,9 @@ name = "fallguard-relay"
 main = "worker.js"
 compatibility_date = "2026-01-01"
 
+[vars]
+RELAY_BACKEND = "auto"
+
 [durable_objects]
 bindings = [
   { name = "ROOM", class_name = "FallGuardRoom" }
@@ -10,3 +13,8 @@ bindings = [
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["FallGuardRoom"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "fallguard-relay-db"
+database_id = "8063e226-394e-4cd6-84f5-39a26e280210"

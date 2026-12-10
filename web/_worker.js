@@ -5,6 +5,9 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {
       const targetUrl = `${UPSTREAM_RELAY}${url.pathname}${url.search}`;
+      if (request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
+        return fetch(targetUrl, request);
+      }
       const headers = new Headers(request.headers);
       headers.delete('host');
       const init = {

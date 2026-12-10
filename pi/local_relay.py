@@ -115,11 +115,11 @@ FALLBACK_HTML = r"""<!doctype html>
         <button onclick="sendCmd({type:'center_gimbal'})">雲台置中</button>
       </div>
       <div class="dpad">
-        <div></div><button onclick="sendCmd({type:'nudge_gimbal',dpan:0,dtilt:-80})">↑</button><div></div>
+        <div></div><button onclick="sendCmd({type:'nudge_gimbal',dpan:0,dtilt:80})">↑</button><div></div>
         <button onclick="sendCmd({type:'nudge_gimbal',dpan:-80,dtilt:0})">←</button>
         <button class="active" onclick="sendCmd({type:'center_gimbal'})">◎</button>
         <button onclick="sendCmd({type:'nudge_gimbal',dpan:80,dtilt:0})">→</button>
-        <div></div><button onclick="sendCmd({type:'nudge_gimbal',dpan:0,dtilt:80})">↓</button><div></div>
+        <div></div><button onclick="sendCmd({type:'nudge_gimbal',dpan:0,dtilt:-80})">↓</button><div></div>
       </div>
       <div style="margin-top:10px;font-size:13px;font-weight:600">跌倒偵測靈敏度</div>
       <div class="row" style="margin-top:6px">
@@ -389,7 +389,9 @@ async def handle_client(reader, writer):
             STATE['telemetry'].update(data)
             STATE['last_pi_ts'] = time.time()
             await broadcast(json.dumps(make_state_payload()).encode('utf-8'), 0x1)
-        await send_http(writer, '200 OK', json.dumps({'ok': True, 'viewer_active': True}).encode())
+        cmds = list(STATE['commands'])
+        STATE['commands'].clear()
+        await send_http(writer, '200 OK', json.dumps({'ok': True, 'viewer_active': True, 'commands': cmds}).encode())
     elif path == '/api/pi/frame' and method == 'POST':
         frame_bytes = body
         if headers.get('content-type', '').startswith('application/json'):

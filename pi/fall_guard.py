@@ -997,7 +997,9 @@ class FallGuardApp:
                         print(f'[relay] ack push error: {e}', flush=True)
             except Exception as e:
                 print(f'[relay] telemetry error: {e}', flush=True)
-            time.sleep(0.25)
+            with self.lock:
+                active = self.viewer_active or self.status in ('grace', 'alert')
+            time.sleep(0.5 if active else 1.5)
 
     def frame_upload_loop(self):
         last_sent_ts = 0.0
@@ -1025,8 +1027,8 @@ class FallGuardApp:
                     time.sleep(0.15)
                     continue
                 elapsed = time.time() - t0
-                if elapsed < 0.08:
-                    time.sleep(0.08 - elapsed)
+                if elapsed < 0.18:
+                    time.sleep(0.18 - elapsed)
             else:
                 with self.lock:
                     if not should_send:
