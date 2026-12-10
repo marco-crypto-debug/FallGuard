@@ -1,0 +1,1941 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>FallGuard — 長者居家跌倒守護系統</title>
+  <meta name="description" content="FallGuard 單雲台本地 AI 長者跌倒偵測與家屬即時守護平台。">
+  <meta name="theme-color" content="#D71920">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="FallGuard">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #ffffff;
+      --bg-soft: #f5f5f7;
+      --card: #ffffff;
+      --ink: #1d1d1f;
+      --ink-soft: #424245;
+      --muted: #6e6e73;
+      --line: rgba(0, 0, 0, 0.08);
+      --line-strong: rgba(0, 0, 0, 0.14);
+      --accent: #D71920;
+      --accent-soft: #ff3b45;
+      --accent-bg: rgba(215, 25, 32, 0.08);
+      --green: #1f9d55;
+      --green-bg: rgba(31, 157, 85, 0.1);
+      --amber: #d97706;
+      --amber-bg: rgba(217, 119, 6, 0.12);
+      --dark: #101013;
+      --radius-s: 10px;
+      --radius-m: 16px;
+      --radius-l: 24px;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.06);
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang TC", "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    body {
+      font-family: var(--font);
+      background: var(--bg-soft);
+      color: var(--ink);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      padding-bottom: 48px;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      border-bottom: 1px solid var(--line);
+    }
+    .topbar-inner {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+    }
+    .brand-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #D71920, #ff4b55);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+      box-shadow: 0 4px 12px rgba(215, 25, 32, 0.28);
+    }
+    .brand-sub {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--muted);
+      padding: 2px 8px;
+      background: var(--bg-soft);
+      border-radius: 999px;
+      border: 1px solid var(--line);
+    }
+    .status-strip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--bg-soft);
+      border: 1px solid var(--line);
+      color: var(--ink-soft);
+    }
+    .pill .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #9ca3af;
+    }
+    .pill.ok { background: var(--green-bg); color: #146c3a; border-color: rgba(31, 157, 85, 0.22); }
+    .pill.ok .dot { background: var(--green); box-shadow: 0 0 0 3px rgba(31, 157, 85, 0.2); }
+    .pill.info { background: rgba(37, 99, 235, 0.1); color: #1d4ed8; border-color: rgba(37, 99, 235, 0.22); }
+    .pill.info .dot { background: #2563eb; }
+    .pill.warn { background: var(--amber-bg); color: #92400e; border-color: rgba(217, 119, 6, 0.25); }
+    .pill.warn .dot { background: var(--amber); }
+    .pill.danger { background: var(--accent-bg); color: var(--accent); border-color: rgba(215, 25, 32, 0.25); }
+    .pill.danger .dot { background: var(--accent); animation: pulse 1s infinite; }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.55; }
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    .alert-banner {
+      display: none;
+      margin-bottom: 18px;
+      padding: 18px 22px;
+      border-radius: var(--radius-l);
+      color: #fff;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      box-shadow: 0 16px 36px rgba(215, 25, 32, 0.22);
+    }
+    .alert-banner.is-grace {
+      display: flex;
+      background: linear-gradient(135deg, #d97706, #b45309);
+    }
+    .alert-banner.is-alert {
+      display: flex;
+      background: linear-gradient(135deg, #D71920, #991b1b);
+    }
+    .alert-title { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+    .alert-desc { font-size: 13.5px; opacity: 0.92; margin-top: 2px; }
+    .alert-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.55fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 920px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-l);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .card + .card { margin-top: 18px; }
+    .card-head {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .card-title { font-size: 15.5px; font-weight: 700; letter-spacing: -0.01em; }
+    .card-sub { font-size: 12.5px; color: var(--muted); }
+    .card-body { padding: 18px 20px; }
+
+    .video-stage {
+      position: relative;
+      background: var(--dark);
+      aspect-ratio: 4 / 3;
+      width: 100%;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+    }
+    .video-stage img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: none;
+    }
+    .video-stage img.has-src { display: block; }
+    .video-placeholder {
+      text-align: center;
+      color: rgba(255, 255, 255, 0.72);
+      padding: 24px;
+      max-width: 340px;
+    }
+    .video-placeholder strong {
+      display: block;
+      color: #fff;
+      font-size: 16px;
+      margin-bottom: 6px;
+    }
+    .video-placeholder p { font-size: 13px; color: rgba(255, 255, 255, 0.62); }
+    .video-hud {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      gap: 8px;
+    }
+    .hud-tag {
+      background: rgba(16, 16, 19, 0.72);
+      backdrop-filter: blur(8px);
+      color: #fff;
+      font-size: 12px;
+      font-family: var(--mono);
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .hud-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .hud-live i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #22c55e;
+      display: inline-block;
+    }
+    .hud-live.off i { background: #9ca3af; }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-top: 14px;
+    }
+    @media (max-width: 560px) {
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+    }
+    .metric {
+      background: var(--bg-soft);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-m);
+      padding: 12px 14px;
+    }
+    .metric-label { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+    .metric-val {
+      font-size: 18px;
+      font-weight: 700;
+      margin-top: 2px;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--line-strong);
+      background: #fff;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 9px 14px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn:hover { background: var(--bg-soft); }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+    .btn-primary:hover { background: #323236; }
+    .btn-danger { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .btn-danger:hover { background: #b8141a; }
+    .btn-warn { background: var(--amber); color: #fff; border-color: var(--amber); }
+    .btn-warn:hover { background: #b45309; }
+    .btn-success { background: var(--green); color: #fff; border-color: var(--green); }
+    .btn-success:hover { background: #178244; }
+    .btn.is-pulsing {
+      animation: btnPulse 1.15s ease-in-out infinite;
+    }
+    @keyframes btnPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(215, 25, 32, 0.35); transform: scale(1); }
+      50% { box-shadow: 0 0 0 8px rgba(215, 25, 32, 0); transform: scale(1.02); }
+    }
+    .btn-white { background: #fff; color: var(--ink); border-color: transparent; }
+    .btn-white:hover { background: #f3f4f6; }
+    .btn-sm { padding: 7px 11px; font-size: 12.5px; border-radius: 10px; }
+    .btn.is-active { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+    .control-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 56px);
+      grid-template-rows: repeat(3, 44px);
+      gap: 8px;
+      justify-content: center;
+      margin: 10px 0 14px;
+    }
+    .dpad .btn { padding: 0; font-size: 16px; }
+    .dpad .empty { visibility: hidden; }
+
+    .setting-row {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .setting-row label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .input {
+      width: 100%;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg-soft);
+      color: var(--ink);
+      outline: none;
+    }
+    .input:focus { border-color: var(--ink); background: #fff; }
+    .inline-2 { display: grid; grid-template-columns: 1fr 110px; gap: 8px; }
+
+    .events {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 310px;
+      overflow-y: auto;
+    }
+    .event-item {
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: var(--bg-soft);
+      border-left: 3px solid #9ca3af;
+    }
+    .event-item.danger { border-left-color: var(--accent); background: var(--accent-bg); }
+    .event-item.warn { border-left-color: var(--amber); background: var(--amber-bg); }
+    .event-item.ok { border-left-color: var(--green); background: var(--green-bg); }
+    .event-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .event-time { font-family: var(--mono); font-size: 11px; color: var(--muted); font-weight: 500; }
+    .event-detail { font-size: 12.5px; color: var(--ink-soft); margin-top: 2px; }
+
+    .range-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    .range-wrap input[type=range] { flex: 1; accent-color: var(--ink); }
+    .sync-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      border-radius: var(--radius-m);
+      background: var(--bg-soft);
+      border: 1px solid var(--line);
+      font-size: 12.5px;
+      color: var(--ink-soft);
+    }
+    .sync-bar.ok { background: var(--green-bg); border-color: rgba(31, 157, 85, 0.22); color: #146c3a; }
+    .sync-bar.pending { background: var(--amber-bg); border-color: rgba(217, 119, 6, 0.25); color: #92400e; }
+    .sync-mono { font-family: var(--mono); font-size: 11.5px; opacity: 0.85; }
+    .detect-hint-bar {
+      padding: 9px 14px;
+      margin-bottom: 10px;
+      border-radius: var(--radius-m);
+      background: rgba(37, 99, 235, 0.08);
+      border: 1px solid rgba(37, 99, 235, 0.18);
+      color: #1e40af;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .detect-hint-bar.is-monitoring {
+      background: var(--green-bg);
+      border-color: rgba(31, 157, 85, 0.22);
+      color: #146c3a;
+    }
+    .detect-hint-bar.is-grace {
+      background: var(--amber-bg);
+      border-color: rgba(217, 119, 6, 0.28);
+      color: #92400e;
+    }
+    .detect-hint-bar.is-alert {
+      background: var(--accent-bg);
+      border-color: rgba(215, 25, 32, 0.28);
+      color: var(--accent);
+    }
+    .badge-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .ios-guide {
+      display: none;
+      margin-bottom: 12px;
+      padding: 10px 12px;
+      border-radius: var(--radius-s);
+      background: var(--amber-bg);
+      border: 1px solid rgba(217, 119, 6, 0.3);
+      color: #92400e;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .ios-guide.is-visible { display: block; }
+    .push-feedback {
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .target-legend-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .stream-legend {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+    .footer-note {
+      margin-top: 22px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .seg-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 6px;
+    }
+    .seg-group .btn {
+      padding: 8px 6px;
+      font-size: 12px;
+      border-radius: 10px;
+    }
+    .toast-stack {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      z-index: 90;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-width: min(360px, calc(100vw - 36px));
+      pointer-events: none;
+    }
+    .toast {
+      pointer-events: auto;
+      background: rgba(16, 16, 19, 0.94);
+      color: #fff;
+      border-radius: 14px;
+      padding: 12px 14px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.24);
+      border-left: 4px solid var(--green);
+      font-size: 12.5px;
+      line-height: 1.45;
+      animation: toastIn 0.2s ease-out;
+    }
+    .toast.danger { border-left-color: var(--accent); background: rgba(127, 29, 29, 0.96); }
+    .toast.warn { border-left-color: var(--amber); background: rgba(120, 53, 15, 0.95); }
+    .toast strong { display: block; font-size: 13.5px; margin-bottom: 2px; }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-icon">FG</span>
+        <span>FallGuard</span>
+        <span class="brand-sub">HKU GEA · 邊緣 AI 雲台守護</span>
+      </div>
+      <div class="status-strip">
+        <span id="piPill" class="pill"><span class="dot"></span><span id="piPillText">連線中...</span></span>
+        <span id="statePill" class="pill"><span class="dot"></span><span id="statePillText">等待狀態</span></span>
+        <button id="demoModeBtn" class="btn btn-sm" type="button">切換離線模擬</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="alertBanner" class="alert-banner" aria-live="assertive">
+      <div>
+        <div id="alertTitle" class="alert-title">偵測到疑似跌倒</div>
+        <div id="alertDesc" class="alert-desc">緩衝倒數進行中，長者或家屬可立即取消誤報。</div>
+      </div>
+      <div class="alert-actions">
+        <button id="cancelAlertBtn" class="btn btn-white" type="button">取消誤報</button>
+        <button id="ackAlertBtn" class="btn btn-primary" type="button">家屬已確認</button>
+      </div>
+    </section>
+
+    <div class="grid">
+      <div>
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">高危區域即時監察</div>
+              <div id="zoneLabel" class="card-sub">客廳與廚房出入口 · 按需串流保私隱</div>
+            </div>
+            <div class="control-row">
+              <button id="privacyBtn" class="btn btn-sm" type="button">私隱遮罩：關</button>
+              <button id="trackingBtn" class="btn btn-sm is-active" type="button">停止追蹤（追蹤中）</button>
+              <button id="reselectTargetBtn" class="btn btn-sm" type="button">重新選擇目標</button>
+              <button id="detectBtn" class="btn btn-sm btn-primary" type="button">開始偵測跌倒</button>
+            </div>
+          </div>
+          <div class="video-stage">
+            <img id="liveImg" alt="Raspberry Pi 即時鏡頭畫面">
+            <div id="videoPlaceholder" class="video-placeholder">
+              <strong id="placeholderTitle">正在接收樹莓派即時畫面...</strong>
+              <p id="placeholderDesc">當樹莓派在線且私隱遮罩關閉時，畫面會透過 Cloudflare 中繼即時更新。</p>
+            </div>
+            <div class="video-hud">
+              <span id="hudLive" class="hud-tag hud-live off"><i></i><span id="hudLiveText">等待連線</span></span>
+              <span id="hudMeta" class="hud-tag">FPS 0.0 · 偵測模型</span>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="target-legend-bar">
+              <span id="targetLockBadge" class="pill info"><span class="dot"></span><span id="targetLockText">未鎖定／待命預覽</span></span>
+              <span id="streamLegend" class="stream-legend">預覽及追蹤說明：綠色框＝鎖定／中心候選目標與全身姿態，黃色框＝其他未鎖定人員</span>
+            </div>
+            <div id="detectHintBar" class="detect-hint-bar">
+              <span id="detectHint">請先確認雲台追蹤正常，再手動啟動跌倒偵測</span>
+            </div>
+            <div id="syncBar" class="sync-bar">
+              <span id="syncText">雙向同步就緒：等待操作或樹莓派狀態回傳</span>
+              <span id="syncMeta" class="sync-mono">--</span>
+            </div>
+            <div class="metrics">
+              <div class="metric">
+                <div class="metric-label">當前姿態</div>
+                <div id="mPosture" class="metric-val">無目標</div>
+              </div>
+              <div class="metric">
+                <div class="metric-label">AI 信心度</div>
+                <div id="mConf" class="metric-val">0%</div>
+              </div>
+              <div class="metric">
+                <div class="metric-label">緩衝倒數</div>
+                <div id="mGrace" class="metric-val">--</div>
+              </div>
+              <div class="metric">
+                <div class="metric-label">雲台座標</div>
+                <div id="mGimbal" class="metric-val">2048 / 2048</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">即時事件與警報紀錄</div>
+              <div class="card-sub">所有跌倒判斷與緩衝邏輯均於 Raspberry Pi 本地執行</div>
+            </div>
+            <button id="simFallBtn" class="btn btn-danger btn-sm" type="button">模擬跌倒測試</button>
+          </div>
+          <div class="card-body">
+            <div id="eventList" class="events">
+              <div class="event-item">
+                <div class="event-top"><span>系統就緒</span><span class="event-time">--:--:--</span></div>
+                <div class="event-detail">等待樹莓派推送最新監察狀態。</div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div>
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">雲台遠端微調</div>
+              <div id="hwStatus" class="card-sub">鏡頭：-- · 伺服馬達：--</div>
+            </div>
+            <button id="centerBtn" class="btn btn-sm" type="button">雲台置中</button>
+          </div>
+          <div class="card-body">
+            <div class="dpad">
+              <span class="empty"></span>
+              <button class="btn" data-dpan="0" data-dtilt="90" type="button" aria-label="向上">↑</button>
+              <span class="empty"></span>
+              <button class="btn" data-dpan="120" data-dtilt="0" type="button" aria-label="向左">←</button>
+              <button id="dpadCenter" class="btn btn-primary" type="button" aria-label="置中">◎</button>
+              <button class="btn" data-dpan="-120" data-dtilt="0" type="button" aria-label="向右">→</button>
+              <span class="empty"></span>
+              <button class="btn" data-dpan="0" data-dtilt="-90" type="button" aria-label="向下">↓</button>
+              <span class="empty"></span>
+            </div>
+            <div class="setting-row">
+              <label for="graceRange">誤報緩衝倒數時間：<strong id="graceValLabel">0 秒（即時警報）</strong></label>
+              <div class="range-wrap">
+                <input id="graceRange" type="range" min="0" max="15" step="1" value="0">
+                <button id="applyGraceBtn" class="btn btn-sm" type="button">套用</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <label>跌倒偵測靈敏度：<strong id="sensitivityValLabel">中（標準平衡）</strong></label>
+              <div id="sensitivityGroup" class="seg-group" role="group" aria-label="跌倒偵測靈敏度">
+                <button class="btn" data-sensitivity="low" type="button">低（低誤報）</button>
+                <button class="btn is-active" data-sensitivity="medium" type="button">中（標準）</button>
+                <button class="btn" data-sensitivity="high" type="button">高（最早預警）</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">手機推播與警報音效設定</div>
+              <div class="card-sub">支援背景網頁推播通知、緊急雙音警報與語音廣播</div>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="badge-row">
+              <span id="notifyStatusBadge" class="pill"><span class="dot"></span><span id="notifyStatusText">通知權限：未授權</span></span>
+              <span id="pushSubBadge" class="pill"><span class="dot"></span><span id="pushSubText">背景推播：未訂閱</span></span>
+              <span id="alarmStateBadge" class="pill"><span class="dot"></span><span id="alarmStateText">警報音效：點擊頁面解鎖</span></span>
+            </div>
+            <div id="iosGuideBox" class="ios-guide">請點擊分享 → 加入主畫面以啟用 iOS 背景推播（未加入主畫面時，開啟本頁仍可正常播放警報音效）</div>
+            <div class="control-row">
+              <button id="notifyBtn" class="btn btn-primary btn-sm" type="button">啟用手機推播與警報音效</button>
+              <button id="testNotifyBtn" class="btn btn-sm" type="button">測試推播與音效</button>
+              <button id="voiceAlertBtn" class="btn btn-sm is-active" type="button">語音警報：開</button>
+              <button id="muteAlarmBtn" class="btn btn-sm" type="button">靜音警報音效</button>
+            </div>
+            <div id="pushFeedback" class="push-feedback">請點擊「啟用手機推播與警報音效」或頁面任意位置，完成瀏覽器通知授權與警報音效解鎖。</div>
+          </div>
+        </section>
+
+        <section id="cloudRelayCard" class="card">
+          <div class="card-head">
+            <div>
+              <div class="card-title">雲端中繼連線設定</div>
+              <div id="wsStatus" class="card-sub">即時連線：未連線</div>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="setting-row">
+              <label for="workerUrlInput">伺服器網址</label>
+              <input id="workerUrlInput" class="input" type="url" value="https://hku-fallguard.pages.dev">
+            </div>
+            <div class="setting-row">
+              <label for="roomInput">房間代碼</label>
+              <div class="inline-2">
+                <input id="roomInput" class="input" type="text" value="default">
+                <button id="connectBtn" class="btn btn-primary" type="button">重新連線</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <p class="footer-note">FallGuard · 本地邊緣推論 · 僅於確認跌倒或家屬按需查看時傳輸影像</p>
+  </main>
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      const isLocalHost = typeof location !== 'undefined' && /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname || '');
+      const DEFAULT_WORKER = (typeof location !== 'undefined' && location.origin && (isLocalHost || /\.pages\.dev$/i.test(location.hostname || '')))
+        ? location.origin
+        : 'https://hku-fallguard.pages.dev';
+      const qs = new URLSearchParams(location.search);
+      const workerInput = document.getElementById('workerUrlInput');
+      const roomInput = document.getElementById('roomInput');
+      const cloudRelayCard = document.getElementById('cloudRelayCard');
+      const savedWorker = localStorage.getItem('fg_worker') || '';
+      const cleanSavedWorker = savedWorker.includes('marcoattck') ? '' : savedWorker;
+      if (isLocalHost) {
+        workerInput.value = DEFAULT_WORKER.replace(/\/+$/, '');
+        if (cloudRelayCard) cloudRelayCard.style.display = 'none';
+        const placeholderDescEl = document.getElementById('placeholderDesc');
+        if (placeholderDescEl) placeholderDescEl.textContent = '樹莓派本機鏡頭即時串流（純本機模式，無須雲端連線）。';
+      } else {
+        workerInput.value = (qs.get('worker') || cleanSavedWorker || DEFAULT_WORKER).replace(/\/+$/, '');
+      }
+      roomInput.value = qs.get('room') || localStorage.getItem('fg_room') || 'default';
+
+      const el = {
+        piPill: document.getElementById('piPill'),
+        piPillText: document.getElementById('piPillText'),
+        statePill: document.getElementById('statePill'),
+        statePillText: document.getElementById('statePillText'),
+        demoModeBtn: document.getElementById('demoModeBtn'),
+        alertBanner: document.getElementById('alertBanner'),
+        alertTitle: document.getElementById('alertTitle'),
+        alertDesc: document.getElementById('alertDesc'),
+        cancelAlertBtn: document.getElementById('cancelAlertBtn'),
+        ackAlertBtn: document.getElementById('ackAlertBtn'),
+        zoneLabel: document.getElementById('zoneLabel'),
+        privacyBtn: document.getElementById('privacyBtn'),
+        trackingBtn: document.getElementById('trackingBtn'),
+        reselectTargetBtn: document.getElementById('reselectTargetBtn'),
+        detectBtn: document.getElementById('detectBtn'),
+        targetLockBadge: document.getElementById('targetLockBadge'),
+        targetLockText: document.getElementById('targetLockText'),
+        detectHintBar: document.getElementById('detectHintBar'),
+        detectHint: document.getElementById('detectHint'),
+        liveImg: document.getElementById('liveImg'),
+        videoPlaceholder: document.getElementById('videoPlaceholder'),
+        placeholderTitle: document.getElementById('placeholderTitle'),
+        placeholderDesc: document.getElementById('placeholderDesc'),
+        hudLive: document.getElementById('hudLive'),
+        hudLiveText: document.getElementById('hudLiveText'),
+        hudMeta: document.getElementById('hudMeta'),
+        mPosture: document.getElementById('mPosture'),
+        mConf: document.getElementById('mConf'),
+        mGrace: document.getElementById('mGrace'),
+        mGimbal: document.getElementById('mGimbal'),
+        eventList: document.getElementById('eventList'),
+        simFallBtn: document.getElementById('simFallBtn'),
+        hwStatus: document.getElementById('hwStatus'),
+        centerBtn: document.getElementById('centerBtn'),
+        dpadCenter: document.getElementById('dpadCenter'),
+        graceRange: document.getElementById('graceRange'),
+        graceValLabel: document.getElementById('graceValLabel'),
+        applyGraceBtn: document.getElementById('applyGraceBtn'),
+        sensitivityValLabel: document.getElementById('sensitivityValLabel'),
+        sensitivityGroup: document.getElementById('sensitivityGroup'),
+        notifyStatusBadge: document.getElementById('notifyStatusBadge'),
+        notifyStatusText: document.getElementById('notifyStatusText'),
+        pushSubBadge: document.getElementById('pushSubBadge'),
+        pushSubText: document.getElementById('pushSubText'),
+        alarmStateBadge: document.getElementById('alarmStateBadge'),
+        alarmStateText: document.getElementById('alarmStateText'),
+        iosGuideBox: document.getElementById('iosGuideBox'),
+        notifyBtn: document.getElementById('notifyBtn'),
+        testNotifyBtn: document.getElementById('testNotifyBtn'),
+        voiceAlertBtn: document.getElementById('voiceAlertBtn'),
+        muteAlarmBtn: document.getElementById('muteAlarmBtn'),
+        pushFeedback: document.getElementById('pushFeedback'),
+        toastStack: document.getElementById('toastStack'),
+        wsStatus: document.getElementById('wsStatus'),
+        connectBtn: document.getElementById('connectBtn'),
+        syncBar: document.getElementById('syncBar'),
+        syncText: document.getElementById('syncText'),
+        syncMeta: document.getElementById('syncMeta'),
+      };
+
+      const hasNotification = typeof window !== 'undefined' && 'Notification' in window;
+      const hasServiceWorker = typeof navigator !== 'undefined' && 'serviceWorker' in navigator;
+      const hasPushManager = typeof window !== 'undefined' && 'PushManager' in window;
+
+      let ws = null;
+      let pollTimer = null;
+      let frameTimer = null;
+      let pingTimer = null;
+      let pongTimeout = null;
+      let reconnectTimer = null;
+      let reconnectDelay = 1000;
+      let wsRttMs = null;
+      let demoMode = false;
+      let demoTimer = null;
+      let lastState = null;
+      let lastFrameTs = 0;
+      let lastWsFrameAt = 0;
+      let frameLoading = false;
+      let currentBlobUrl = null;
+      let pendingCmd = null;
+      let lastAckId = null;
+
+      let audioCtx = null;
+      let audioUnlocked = false;
+      let alarmInterval = null;
+      let alarmMutedForAlert = false;
+      let voiceAlertEnabled = true;
+      let lastNotifiedAlertId = null;
+      let lastGraceChimeKey = null;
+      let swRegistration = null;
+      let pushSubscribed = false;
+
+      const demoState = {
+        pi_online: true,
+        has_frame: false,
+        frame_ts: 0,
+        telemetry: {
+          device: '離線模擬器',
+          zone: '客廳與廚房出入口',
+          status: 'standby',
+          posture: 'standing',
+          confidence: 0.91,
+          grace_remaining: 0,
+          grace_total: 0,
+          alert_active: false,
+          alert_id: null,
+          tracking_enabled: true,
+          target_locked: true,
+          locked_target_id: 1,
+          fall_detection_enabled: false,
+          stream_enabled: true,
+          sensitivity: 'medium',
+          pan: 2048,
+          tilt: 2048,
+          fps: 12.0,
+          stream_fps: 0,
+          camera_ok: true,
+          servo_ok: true,
+          model: 'best_ncnn + yolo11n-pose (模擬)',
+        },
+        events: [
+          { ts: Date.now(), level: 'ok', title: '離線演示模式已啟動', detail: '預設為 0 秒即時預警模式；點擊「開始偵測跌倒」或「模擬跌倒測試」可立即展示跌倒前兆警報與音效通知' }
+        ]
+      };
+
+      function baseUrl() {
+        return workerInput.value.trim().replace(/\/+$/, '') || DEFAULT_WORKER;
+      }
+      function roomName() {
+        return roomInput.value.trim() || 'default';
+      }
+      function fmtTime(ts) {
+        if (!ts) return '--:--:--';
+        return new Date(ts).toLocaleTimeString('zh-HK', { hour12: false });
+      }
+      function escapeHtml(s) {
+        return String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      }
+      function formatPosture(p) {
+        const map = {
+          none: '無目標',
+          tracking: '追蹤中',
+          standing: '站立中',
+          walking: '行走中',
+          bending: '彎腰中',
+          sitting: '坐姿中',
+          pre_fall: '跌倒前兆（預警）',
+          falling: '正在跌倒（預警）',
+          fall: '疑似跌倒',
+        };
+        return map[p] || (p ? String(p) : '無目標');
+      }
+      function formatZone(z) {
+        if (!z || z === 'Living Room & Kitchen Threshold') return '客廳與廚房出入口';
+        return z;
+      }
+
+      function isIosDevice() {
+        const ua = navigator.userAgent || '';
+        return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      }
+      function isStandaloneDisplay() {
+        const mediaMatch = window.matchMedia ? window.matchMedia('(display-mode: standalone)').matches : false;
+        return Boolean(window.navigator.standalone) || Boolean(mediaMatch);
+      }
+
+      function updateAlarmBadge(state) {
+        if (state === 'ringing') {
+          el.alarmStateBadge.className = 'pill danger';
+          el.alarmStateText.textContent = '警報音效：警報響鈴中';
+        } else if (state === 'muted') {
+          el.alarmStateBadge.className = 'pill warn';
+          el.alarmStateText.textContent = '警報音效：已靜音';
+        } else if (audioUnlocked) {
+          el.alarmStateBadge.className = 'pill ok';
+          el.alarmStateText.textContent = '警報音效：待機';
+        } else {
+          el.alarmStateBadge.className = 'pill';
+          el.alarmStateText.textContent = '警報音效：點擊頁面解鎖';
+        }
+      }
+
+      function showInPageToast(title, body, level = 'info') {
+        if (!el.toastStack) return;
+        try {
+          const node = document.createElement('div');
+          node.className = 'toast' + (level === 'danger' ? ' danger' : (level === 'warn' ? ' warn' : ''));
+          node.innerHTML = `<strong>${escapeHtml(title)}</strong><div>${escapeHtml(body)}</div>`;
+          el.toastStack.appendChild(node);
+          while (el.toastStack.children.length > 3) {
+            el.toastStack.removeChild(el.toastStack.firstChild);
+          }
+          setTimeout(() => { try { node.remove(); } catch {} }, level === 'danger' ? 7000 : 4500);
+        } catch {}
+      }
+
+      function speakAlert(text) {
+        if (!voiceAlertEnabled || alarmMutedForAlert) return;
+        try {
+          if (typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function') {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(text);
+            u.lang = 'zh-HK';
+            u.rate = 1.05;
+            u.volume = 1.0;
+            window.speechSynthesis.speak(u);
+          }
+        } catch {}
+      }
+
+      function updateNotifyStatusUI() {
+        const iosNonStandalone = isIosDevice() && !isStandaloneDisplay();
+        el.iosGuideBox.classList.toggle('is-visible', iosNonStandalone);
+
+        if (!hasNotification) {
+          el.notifyStatusBadge.className = 'pill';
+          el.notifyStatusText.textContent = '通知權限：不支援';
+        } else {
+          const perm = Notification.permission;
+          if (perm === 'granted') {
+            el.notifyStatusBadge.className = 'pill ok';
+            el.notifyStatusText.textContent = '通知權限：已授權';
+          } else if (perm === 'denied') {
+            el.notifyStatusBadge.className = 'pill danger';
+            el.notifyStatusText.textContent = '通知權限：已拒絕';
+          } else {
+            el.notifyStatusBadge.className = 'pill warn';
+            el.notifyStatusText.textContent = '通知權限：未授權';
+          }
+        }
+
+        if (!hasServiceWorker || !hasPushManager) {
+          el.pushSubBadge.className = iosNonStandalone ? 'pill warn' : 'pill';
+          el.pushSubText.textContent = iosNonStandalone ? '背景推播：需加入主畫面' : '背景推播：不支援';
+        } else if (pushSubscribed) {
+          el.pushSubBadge.className = 'pill ok';
+          el.pushSubText.textContent = '背景推播：已訂閱';
+        } else {
+          el.pushSubBadge.className = 'pill';
+          el.pushSubText.textContent = '背景推播：未訂閱';
+        }
+      }
+
+      function ensureAudioUnlocked() {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return false;
+          if (!audioCtx) {
+            audioCtx = new AudioCtx();
+          }
+          if (audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+          const buf = audioCtx.createBuffer(1, 1, 22050);
+          const src = audioCtx.createBufferSource();
+          src.buffer = buf;
+          src.connect(audioCtx.destination);
+          src.start(0);
+          if (!audioUnlocked) {
+            audioUnlocked = true;
+            if (!alarmInterval) updateAlarmBadge(alarmMutedForAlert ? 'muted' : 'idle');
+          }
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
+      ['pointerdown', 'touchstart', 'keydown'].forEach((evName) => {
+        if (typeof document !== 'undefined' && document.addEventListener) {
+          document.addEventListener(evName, () => ensureAudioUnlocked(), { once: true, passive: true });
+        }
+      });
+
+      function playTone(freq, startOffset, duration, peakGain = 0.30, waveType = 'sawtooth') {
+        if (!audioCtx) return;
+        try {
+          const now = audioCtx.currentTime + startOffset;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = waveType;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(peakGain, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch {}
+      }
+
+      function playAlarmBurst(isTest = false, isGrace = false) {
+        if (!ensureAudioUnlocked() || !audioCtx) return;
+        const fire = () => {
+          if (isTest) {
+            playTone(880, 0.0, 0.18, 0.24, 'triangle');
+            playTone(1174, 0.20, 0.22, 0.24, 'triangle');
+            return;
+          }
+          if (isGrace) {
+            playTone(740, 0.0, 0.16, 0.24, 'triangle');
+            playTone(988, 0.18, 0.18, 0.24, 'triangle');
+            return;
+          }
+          playTone(960, 0.0, 0.18, 0.34, 'sawtooth');
+          playTone(680, 0.21, 0.18, 0.34, 'sawtooth');
+          playTone(960, 0.42, 0.18, 0.34, 'sawtooth');
+          playTone(680, 0.63, 0.20, 0.34, 'sawtooth');
+        };
+        if (audioCtx.state === 'suspended' && typeof audioCtx.resume === 'function') {
+          audioCtx.resume().then(fire).catch(fire);
+        } else {
+          fire();
+        }
+      }
+
+      function startAlarmLoop() {
+        if (alarmMutedForAlert || alarmInterval) return;
+        ensureAudioUnlocked();
+        playAlarmBurst(false, false);
+        alarmInterval = setInterval(() => {
+          if (!alarmMutedForAlert) playAlarmBurst(false, false);
+        }, 1500);
+        updateAlarmBadge('ringing');
+      }
+
+      function stopAlarmLoop(muted = false) {
+        if (alarmInterval) {
+          clearInterval(alarmInterval);
+          alarmInterval = null;
+        }
+        try {
+          if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+        } catch {}
+        updateAlarmBadge(muted ? 'muted' : 'idle');
+      }
+
+      function urlBase64ToUint8Array(base64String) {
+        const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+        const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+        const rawData = atob(base64);
+        const outputArray = new Uint8Array(rawData.length);
+        for (let i = 0; i < rawData.length; i += 1) {
+          outputArray[i] = rawData.charCodeAt(i);
+        }
+        return outputArray;
+      }
+
+      async function registerSw() {
+        if (!hasServiceWorker) return null;
+        if (swRegistration) return swRegistration;
+        const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+        swRegistration = reg;
+        return reg;
+      }
+
+      async function postPushSubscription(sub) {
+        const json = sub.toJSON ? sub.toJSON() : sub;
+        const url = `${baseUrl()}/api/push/subscribe?room=${encodeURIComponent(roomName())}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            endpoint: json.endpoint,
+            keys: json.keys,
+            ua: navigator.userAgent || '',
+          }),
+        });
+        if (!res.ok) throw new Error('推播訂閱上傳失敗');
+        return res.json().catch(() => ({ ok: true }));
+      }
+
+      async function syncPushSubscription(requestPermissionIfNeeded = false) {
+        updateNotifyStatusUI();
+        if (requestPermissionIfNeeded && hasNotification && Notification.permission === 'default') {
+          try {
+            await Notification.requestPermission();
+          } catch {}
+          updateNotifyStatusUI();
+        }
+
+        if (!hasServiceWorker) {
+          el.pushFeedback.textContent = '目前瀏覽器不支援背景推播，但已解鎖警報音效功能。';
+          return;
+        }
+
+        let reg = null;
+        try {
+          reg = await registerSw();
+        } catch (err) {
+          el.pushFeedback.textContent = `Service Worker 註冊失敗：${err?.message || '未知錯誤'}`;
+          return;
+        }
+
+        if (!hasPushManager || (hasNotification && Notification.permission !== 'granted')) {
+          if (isIosDevice() && !isStandaloneDisplay()) {
+            el.pushFeedback.textContent = '音效已解鎖。若需 iOS 背景推播，請點擊分享 → 加入主畫面後再啟用通知。';
+          } else if (hasNotification && Notification.permission === 'denied') {
+            el.pushFeedback.textContent = '瀏覽器通知權限已被拒絕，請至瀏覽器設定允許通知；警報音效仍可正常播放。';
+          } else {
+            el.pushFeedback.textContent = '警報音效已就緒；若需背景推播，請授予瀏覽器通知權限。';
+          }
+          updateNotifyStatusUI();
+          return;
+        }
+
+        if (demoMode && !requestPermissionIfNeeded) {
+          updateNotifyStatusUI();
+          return;
+        }
+
+        try {
+          let sub = await reg.pushManager.getSubscription();
+          if (!sub && requestPermissionIfNeeded) {
+            const vapidRes = await fetch(`${baseUrl()}/api/push/vapid-key?room=${encodeURIComponent(roomName())}`, { cache: 'no-store' });
+            const vapidJson = await vapidRes.json();
+            if (!vapidRes.ok || !vapidJson.publicKey) {
+              throw new Error('無法取得伺服器推播金鑰');
+            }
+            sub = await reg.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: urlBase64ToUint8Array(vapidJson.publicKey),
+            });
+          }
+          if (sub) {
+            await postPushSubscription(sub);
+            pushSubscribed = true;
+            el.pushFeedback.textContent = `推播與警報音效已就緒（房間：${roomName()}）`;
+          } else {
+            pushSubscribed = false;
+          }
+        } catch (err) {
+          el.pushFeedback.textContent = `背景推播訂閱尚未完成（${err?.message || '請確認網路連線'}），本機通知與音效仍可使用。`;
+        }
+        updateNotifyStatusUI();
+      }
+
+      async function resyncExistingPushSubscription() {
+        if (demoMode || !hasServiceWorker || !hasPushManager) return;
+        try {
+          const reg = await registerSw();
+          if (!reg) return;
+          const sub = await reg.pushManager.getSubscription();
+          if (sub) {
+            await postPushSubscription(sub);
+            pushSubscribed = true;
+            el.pushFeedback.textContent = `已同步背景推播訂閱至房間「${roomName()}」`;
+            updateNotifyStatusUI();
+          }
+        } catch {}
+      }
+
+      async function showBrowserNotification(title, body, tag, alertId = null, level = 'danger') {
+        showInPageToast(title, body, level);
+        if (!hasNotification || Notification.permission !== 'granted') return false;
+        const options = {
+          body,
+          icon: './icon-192.png',
+          badge: './icon-192.png',
+          tag: tag || alertId || 'fallguard-alert',
+          renotify: true,
+          requireInteraction: true,
+          vibrate: [300, 150, 300, 150, 500],
+          data: {
+            url: location.href,
+            alert_id: alertId,
+          },
+        };
+        try {
+          let reg = swRegistration;
+          if (!reg && hasServiceWorker && navigator.serviceWorker.ready) {
+            reg = await Promise.race([
+              navigator.serviceWorker.ready,
+              new Promise(r => setTimeout(() => r(null), 600)),
+            ]);
+            if (reg) swRegistration = reg;
+          }
+          if (reg && reg.showNotification) {
+            await reg.showNotification(title, options);
+            return true;
+          }
+        } catch {}
+        try {
+          new Notification(title, options);
+          return true;
+        } catch {
+          return false;
+        }
+      }
+
+      function triggerClientNotification(alertId, t) {
+        const postureLabel = formatPosture(t.posture || 'fall');
+        const confPct = Math.round((t.confidence || 0) * 100);
+        const isEarlyOnset = t.posture === 'pre_fall' || t.posture === 'falling';
+        const title = isEarlyOnset ? 'FallGuard 緊急跌倒預警警報！' : 'FallGuard 緊急跌倒警報！';
+        const body = isEarlyOnset
+          ? `偵測到${postureLabel}（信心度 ${confPct}%），系統已即時發出通知，請立即確認長者安全！`
+          : `偵測到疑似跌倒（姿態：${postureLabel}，信心度 ${confPct}%），請立即確認長者安全！`;
+        showBrowserNotification(title, body, alertId, alertId, 'danger');
+        speakAlert(isEarlyOnset ? '警告，偵測到跌倒前兆，請立即確認長者安全' : '警告，偵測到跌倒警報，請立即確認長者安全');
+      }
+
+      function syncSensitivityUI(level) {
+        const norm = ['low', 'medium', 'high'].includes(String(level || '').toLowerCase())
+          ? String(level).toLowerCase()
+          : 'medium';
+        const labelMap = {
+          low: '低（低誤報）',
+          medium: '中（標準平衡）',
+          high: '高（最早預警）',
+        };
+        if (el.sensitivityValLabel) el.sensitivityValLabel.textContent = labelMap[norm];
+        if (el.sensitivityGroup && el.sensitivityGroup.querySelectorAll) {
+          el.sensitivityGroup.querySelectorAll('[data-sensitivity]').forEach((btn) => {
+            btn.classList.toggle('is-active', btn.dataset.sensitivity === norm);
+          });
+        }
+      }
+
+      function renderState(data) {
+        lastState = data;
+        const t = data.telemetry || {};
+        const online = Boolean(data.pi_online);
+
+        el.piPill.className = 'pill ' + (online ? 'ok' : 'danger');
+        el.piPillText.textContent = online ? `${t.device || 'Raspberry Pi'} 在線` : '樹莓派離線';
+
+        const statusMap = {
+          standby: ['追蹤就緒 · 待開始跌倒偵測', 'info'],
+          monitoring: ['跌倒偵測監察中', 'ok'],
+          grace: [`疑似跌倒 · 倒數 ${Number(t.grace_remaining || 0).toFixed(1)}s`, 'warn'],
+          alert: ['緊急跌倒警報', 'danger'],
+          offline: ['裝置離線', ''],
+        };
+        const [sText, sCls] = statusMap[t.status] || ['等待狀態', ''];
+        el.statePill.className = 'pill ' + sCls;
+        el.statePillText.textContent = sText;
+
+        const postureLabel = formatPosture(t.posture || 'fall');
+        el.alertBanner.className = 'alert-banner' + (t.status === 'grace' ? ' is-grace' : (t.status === 'alert' || t.alert_active ? ' is-alert' : ''));
+        if (t.status === 'grace') {
+          el.alertTitle.textContent = `偵測到疑似跌倒（${Number(t.grace_remaining || 0).toFixed(1)} 秒後通知家屬）`;
+          el.alertDesc.textContent = `AI 偵測姿態：${postureLabel}（信心度 ${Math.round((t.confidence || 0) * 100)}%）。若為誤報請點擊「取消誤報」。`;
+        } else if (t.status === 'alert' || t.alert_active) {
+          const isEarlyOnset = t.posture === 'pre_fall' || t.posture === 'falling';
+          el.alertTitle.textContent = isEarlyOnset ? '緊急跌倒前兆預警！' : '緊急跌倒警報已觸發！';
+          if (isEarlyOnset) {
+            el.alertDesc.textContent = `偵測到「${postureLabel}」即時動作風險，系統已立即發出警報，請立即聯絡長者或確認安全。`;
+          } else if (Number(t.grace_total || 0) <= 0) {
+            el.alertDesc.textContent = `偵測到跌倒風險（姿態：${postureLabel}），系統已立即觸發警報，請立即聯絡長者或安排協助。`;
+          } else {
+            el.alertDesc.textContent = `緩衝倒數結束未取消，請立即聯絡長者或安排協助（姿態：${postureLabel}）。`;
+          }
+        }
+
+        el.zoneLabel.textContent = `${formatZone(t.zone)} · 按需低延遲串流`;
+        el.hwStatus.textContent = `鏡頭：${t.camera_ok ? '正常' : '未就緒'} · 伺服馬達：${t.servo_ok ? '正常' : '離線'}`;
+        const aiFps = Number(t.fps || 0).toFixed(1);
+        const stFps = Number(t.stream_fps || 0).toFixed(1);
+        el.hudMeta.textContent = `AI ${aiFps} FPS · 串流 ${stFps} FPS · ${t.model || '偵測模型'}`;
+
+        const streamOn = t.stream_enabled !== false;
+        el.privacyBtn.textContent = streamOn ? '私隱遮罩：關' : '私隱遮罩：開';
+        el.privacyBtn.classList.toggle('is-active', !streamOn);
+
+        const trackOn = t.tracking_enabled !== false;
+        el.trackingBtn.textContent = trackOn ? '停止追蹤（追蹤中）' : '開始追蹤';
+        el.trackingBtn.classList.toggle('is-active', trackOn);
+        el.trackingBtn.classList.toggle('btn-primary', !trackOn);
+
+        const targetLocked = Boolean(t.target_locked);
+        const lockedId = t.locked_target_id;
+        if (targetLocked && lockedId !== null && lockedId !== undefined && lockedId !== '') {
+          el.targetLockBadge.className = 'pill ok';
+          el.targetLockText.textContent = `已鎖定目標 #${lockedId}`;
+        } else if (targetLocked) {
+          el.targetLockBadge.className = 'pill ok';
+          el.targetLockText.textContent = '已鎖定目標';
+        } else {
+          el.targetLockBadge.className = 'pill info';
+          el.targetLockText.textContent = '未鎖定／待命預覽';
+        }
+
+        const isAlertState = t.status === 'alert' || Boolean(t.alert_active);
+        const isGraceState = !isAlertState && t.status === 'grace';
+        const isMonitoringState = !isAlertState && !isGraceState && (Boolean(t.fall_detection_enabled) || t.status === 'monitoring');
+
+        if (isAlertState) {
+          el.detectBtn.textContent = '已觸發跌倒警報！（點擊停止／重設）';
+          el.detectBtn.className = 'btn btn-sm btn-danger is-pulsing';
+          el.detectHintBar.className = 'detect-hint-bar is-alert';
+          el.detectHint.textContent = '已觸發跌倒警報！請立即確認長者安全，或點擊按鈕停止並重設';
+        } else if (isGraceState) {
+          const graceSecs = Math.max(0, Math.ceil(Number(t.grace_remaining || 0)));
+          el.detectBtn.textContent = `偵測到疑似跌倒（倒數 ${graceSecs}s）`;
+          el.detectBtn.className = 'btn btn-sm btn-warn is-pulsing';
+          el.detectHintBar.className = 'detect-hint-bar is-grace';
+          el.detectHint.textContent = '疑似跌倒緩衝倒數中，若為誤報請點擊「取消誤報」或停止偵測';
+        } else if (isMonitoringState) {
+          el.detectBtn.textContent = '停止偵測跌倒（監察中）';
+          el.detectBtn.className = 'btn btn-sm btn-success';
+          el.detectHintBar.className = 'detect-hint-bar is-monitoring';
+          el.detectHint.textContent = '跌倒偵測已啟動，正在即時分析人體姿態與跌倒風險';
+        } else {
+          el.detectBtn.textContent = '開始偵測跌倒';
+          el.detectBtn.className = 'btn btn-sm btn-primary';
+          el.detectHintBar.className = 'detect-hint-bar';
+          el.detectHint.textContent = '請先確認雲台追蹤正常，再手動啟動跌倒偵測';
+        }
+
+        const detectOn = Boolean(t.fall_detection_enabled) || isMonitoringState || isGraceState || isAlertState;
+        const ack = t.last_cmd_ack;
+        if (ack && ack.id && ack.id !== lastAckId) {
+          lastAckId = ack.id;
+          const cmdNameMap = {
+            toggle_tracking: ack.tracking_enabled ? '已開始追蹤' : '已停止追蹤',
+            reselect_target: '已重新選擇追蹤目標',
+            toggle_detection: ack.fall_detection_enabled ? '已開啟跌倒偵測' : '已停止跌倒偵測',
+            center_gimbal: '雲台已置中',
+            nudge_gimbal: `雲台已微調 (${ack.pan}/${ack.tilt})`,
+            set_stream: ack.stream_enabled ? '已開啟即時影像' : '已開啟私隱遮罩',
+            set_grace: '已更新緩衝時間',
+            set_sensitivity: '已更新偵測靈敏度',
+            cancel_alert: '已取消警報',
+            ack_alert: '已確認警報',
+            simulate_fall: '已啟動模擬跌倒',
+          };
+          const label = cmdNameMap[ack.type] || ack.type;
+          const rtt = pendingCmd && pendingCmd.id === ack.id ? `${Date.now() - pendingCmd.sentAt} 毫秒` : fmtTime(ack.ts);
+          if (pendingCmd && pendingCmd.id === ack.id) pendingCmd = null;
+          el.syncBar.className = 'sync-bar ok';
+          el.syncText.textContent = `樹莓派已回傳確認：${label}`;
+          el.syncMeta.textContent = `確認回傳 · ${rtt}`;
+        } else if (!pendingCmd && online) {
+          el.syncBar.className = 'sync-bar';
+          el.syncText.textContent = `即時同步中 · 追蹤：${trackOn ? '進行中' : '已停止'} · 跌倒偵測：${detectOn ? '開啟' : '待機'}`;
+          el.syncMeta.textContent = fmtTime(t.updated_at || data.now);
+        }
+
+        if (t.sensitivity) syncSensitivityUI(t.sensitivity);
+
+        el.mPosture.textContent = formatPosture(t.posture || 'none');
+        el.mConf.textContent = `${Math.round((t.confidence || 0) * 100)}%`;
+        el.mGrace.textContent = t.status === 'grace'
+          ? `${Number(t.grace_remaining || 0).toFixed(1)}s`
+          : (Number(t.grace_total || 0) <= 0 ? '0s（即時）' : `${t.grace_total}s`);
+        el.mGimbal.textContent = `${t.pan ?? 2048} / ${t.tilt ?? 2048}`;
+
+        if (isAlertState && (online || demoMode)) {
+          lastGraceChimeKey = null;
+          const alertId = t.alert_id || ('alert-' + (t.updated_at || 'active'));
+          if (lastNotifiedAlertId !== alertId) {
+            lastNotifiedAlertId = alertId;
+            alarmMutedForAlert = false;
+            startAlarmLoop();
+            triggerClientNotification(alertId, t);
+            try {
+              if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+            } catch {}
+          }
+        } else if (isGraceState && (online || demoMode)) {
+          stopAlarmLoop(false);
+          lastNotifiedAlertId = null;
+          const gKey = `grace-${t.posture || 'fall'}-${Math.ceil(Number(t.grace_total || 0))}`;
+          if (lastGraceChimeKey !== gKey) {
+            lastGraceChimeKey = gKey;
+            playAlarmBurst(false, true);
+            showInPageToast(
+              '偵測到疑似跌倒／前兆（緩衝倒數中）',
+              `姿態：${postureLabel}，倒數 ${Number(t.grace_remaining || 0).toFixed(1)} 秒，可點擊「取消誤報」。`,
+              'warn'
+            );
+          }
+        } else {
+          stopAlarmLoop(false);
+          alarmMutedForAlert = false;
+          lastNotifiedAlertId = null;
+          lastGraceChimeKey = null;
+        }
+
+        if (!online) {
+          hideVideo('樹莓派目前離線', '請確認樹莓派 fall_guard.py 正在執行，或點擊右上角「切換離線模擬」。');
+        } else if (!streamOn) {
+          hideVideo('私隱遮罩已開啟', '系統仍在樹莓派本地進行 AI 跌倒偵測，但已停止上傳即時畫面。');
+        } else if (demoMode) {
+          hideVideo('離線演示模式（無實機鏡頭）', '此模式僅模擬狀態與警報流程；切換回實機連線即可觀看樹莓派鏡頭。');
+        } else if (data.has_frame && data.frame_ts && data.frame_ts !== lastFrameTs && Date.now() - lastWsFrameAt > 2000) {
+          fetchFrame(data.frame_ts);
+        }
+
+        const evts = Array.isArray(data.events) ? data.events : [];
+        if (evts.length === 0) {
+          el.eventList.innerHTML = '<div class="event-item"><div class="event-top"><span>暫無異常事件</span><span class="event-time">--:--:--</span></div><div class="event-detail">系統持續監察中。</div></div>';
+        } else {
+          el.eventList.innerHTML = evts.map(ev => `
+            <div class="event-item ${escapeHtml(ev.level || '')}">
+              <div class="event-top">
+                <span>${escapeHtml(ev.title)}</span>
+                <span class="event-time">${fmtTime(ev.ts)}</span>
+              </div>
+              <div class="event-detail">${escapeHtml(ev.detail)}</div>
+            </div>
+          `).join('');
+        }
+      }
+
+      function hideVideo(title, desc) {
+        el.liveImg.classList.remove('has-src');
+        el.videoPlaceholder.style.display = 'block';
+        el.placeholderTitle.textContent = title;
+        el.placeholderDesc.textContent = desc;
+        el.hudLive.classList.add('off');
+        el.hudLiveText.textContent = '已遮罩';
+      }
+
+      function renderBlobFrame(blob, modeLabel) {
+        if (demoMode) return;
+        if (lastState && lastState.telemetry && lastState.telemetry.stream_enabled === false) return;
+        const nextUrl = URL.createObjectURL(blob);
+        const oldUrl = currentBlobUrl;
+        currentBlobUrl = nextUrl;
+        el.liveImg.onload = () => {
+          el.liveImg.classList.add('has-src');
+          el.videoPlaceholder.style.display = 'none';
+          el.hudLive.classList.remove('off');
+          el.hudLiveText.textContent = modeLabel || '即時串流';
+          if (oldUrl) URL.revokeObjectURL(oldUrl);
+        };
+        el.liveImg.src = nextUrl;
+      }
+
+      async function fetchFrame(tsHint) {
+        if (demoMode || frameLoading) return;
+        if (lastState && lastState.telemetry && lastState.telemetry.stream_enabled === false) return;
+        frameLoading = true;
+        try {
+          const url = `${baseUrl()}/api/frame?room=${encodeURIComponent(roomName())}&t=${tsHint || Date.now()}`;
+          const res = await fetch(url, { cache: 'no-store' });
+          if (res.status === 200) {
+            const blob = await res.blob();
+            renderBlobFrame(blob, '即時 · HTTP');
+            const hdrTs = Number(res.headers.get('X-Frame-Ts') || 0);
+            lastFrameTs = hdrTs || tsHint || Date.now();
+          }
+        } catch {
+        } finally {
+          frameLoading = false;
+        }
+      }
+
+      async function fetchState() {
+        if (demoMode) return;
+        try {
+          const url = `${baseUrl()}/api/state?room=${encodeURIComponent(roomName())}`;
+          const res = await fetch(url, { cache: 'no-store' });
+          if (!res.ok) return;
+          const data = await res.json();
+          renderState(data);
+        } catch {
+        }
+      }
+
+      async function sendCommand(payloadOrType, extra = {}) {
+        const payload = typeof payloadOrType === 'string'
+          ? { type: payloadOrType, ...(extra || {}) }
+          : (payloadOrType || {});
+        if (payload.type === 'cancel_alert' || payload.type === 'ack_alert' || (payload.type === 'toggle_detection' && payload.enabled === false)) {
+          stopAlarmLoop(false);
+        }
+        if (demoMode) {
+          handleDemoCommand(payload);
+          return;
+        }
+        const sentAt = Date.now();
+        el.syncBar.className = 'sync-bar pending';
+        el.syncText.textContent = '指令已發送至中繼，等待樹莓派執行並回傳...';
+        el.syncMeta.textContent = payload.type;
+        try {
+          const url = `${baseUrl()}/api/command?room=${encodeURIComponent(roomName())}`;
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (data && data.queued && data.queued.id) {
+            pendingCmd = { id: data.queued.id, type: payload.type, sentAt };
+          }
+          setTimeout(fetchState, 350);
+        } catch {
+          el.syncBar.className = 'sync-bar';
+          el.syncText.textContent = '指令發送失敗，請檢查網路或中繼連線';
+          el.syncMeta.textContent = '錯誤';
+        }
+      }
+
+      function handleDemoCommand(cmd) {
+        const t = demoState.telemetry;
+        if (cmd.type === 'simulate_fall') {
+          t.fall_detection_enabled = true;
+          t.posture = 'falling';
+          t.confidence = 0.96;
+          const graceTotal = Number(t.grace_total || 0);
+          if (graceTotal <= 0) {
+            t.status = 'alert';
+            t.grace_remaining = 0;
+            t.alert_active = true;
+            t.alert_id = 'demo-' + Date.now();
+            demoState.events.unshift({
+              ts: Date.now(),
+              level: 'danger',
+              title: '偵測到正在跌倒（即時預警警報）',
+              detail: '即時警報模式（0 秒緩衝）：於跌倒前兆／倒下瞬間立即觸發警報與推播音效',
+            });
+          } else {
+            t.status = 'grace';
+            t.grace_remaining = graceTotal;
+            t.alert_active = false;
+            t.alert_id = null;
+            demoState.events.unshift({
+              ts: Date.now(),
+              level: 'warn',
+              title: '偵測到疑似跌倒／跌倒前兆，進入緩衝倒數',
+              detail: `緩衝時間 ${graceTotal} 秒`,
+            });
+          }
+        } else if (cmd.type === 'cancel_alert' || cmd.type === 'ack_alert') {
+          t.status = t.fall_detection_enabled ? 'monitoring' : 'standby';
+          t.posture = t.fall_detection_enabled ? 'standing' : 'tracking';
+          t.grace_remaining = 0;
+          t.alert_active = false;
+          t.alert_id = null;
+          stopAlarmLoop(false);
+          demoState.events.unshift({ ts: Date.now(), level: 'ok', title: '警報已解除', detail: '系統恢復監察狀態' });
+        } else if (cmd.type === 'center_gimbal') {
+          t.pan = 2048; t.tilt = 2048;
+        } else if (cmd.type === 'nudge_gimbal') {
+          t.pan = Math.max(1024, Math.min(3072, t.pan + (cmd.dpan || 0)));
+          t.tilt = Math.max(1400, Math.min(2600, t.tilt + (cmd.dtilt || 0)));
+        } else if (cmd.type === 'toggle_tracking') {
+          t.tracking_enabled = Boolean(cmd.enabled);
+          if (t.tracking_enabled) {
+            if (!t.target_locked) {
+              t.locked_target_id = (Number(t.locked_target_id) || 0) + 1;
+              t.target_locked = true;
+            }
+          } else {
+            t.target_locked = false;
+          }
+        } else if (cmd.type === 'reselect_target') {
+          t.locked_target_id = (Number(t.locked_target_id) || 0) + 1;
+          t.target_locked = true;
+          demoState.events.unshift({
+            ts: Date.now(),
+            level: 'info',
+            title: '重新選擇追蹤目標',
+            detail: `已重置鎖定並鎖定畫面中心最接近的人員（目標 #${t.locked_target_id}）`,
+          });
+        } else if (cmd.type === 'toggle_detection') {
+          t.fall_detection_enabled = Boolean(cmd.enabled);
+          if (t.fall_detection_enabled) {
+            if (t.status === 'standby') t.status = 'monitoring';
+            t.posture = 'standing';
+            demoState.events.unshift({ ts: Date.now(), level: 'ok', title: '已啟動跌倒偵測', detail: '開始監察目標有否跌倒' });
+          } else {
+            t.status = 'standby';
+            t.posture = 'tracking';
+            t.grace_remaining = 0;
+            t.alert_active = false;
+            t.alert_id = null;
+            stopAlarmLoop(false);
+            demoState.events.unshift({ ts: Date.now(), level: 'info', title: '已停止跌倒偵測', detail: '僅維持雲台自動追蹤' });
+          }
+        } else if (cmd.type === 'set_stream') {
+          t.stream_enabled = Boolean(cmd.enabled);
+        } else if (cmd.type === 'set_grace') {
+          const secs = Number(cmd.seconds);
+          t.grace_total = Number.isFinite(secs) && secs >= 0 ? secs : 0;
+        } else if (cmd.type === 'set_sensitivity') {
+          const lvl = String(cmd.level || cmd.sensitivity || 'medium').toLowerCase();
+          if (['low', 'medium', 'high'].includes(lvl)) {
+            t.sensitivity = lvl;
+            demoState.events.unshift({
+              ts: Date.now(),
+              level: 'info',
+              title: '更新偵測靈敏度',
+              detail: `跌倒偵測靈敏度已設定為：${lvl === 'high' ? '高（最早預警）' : (lvl === 'low' ? '低（低誤報）' : '中（標準）')}`,
+            });
+          }
+        }
+        renderState(demoState);
+      }
+
+      function startPolling(intervalMs) {
+        clearInterval(pollTimer);
+        pollTimer = setInterval(fetchState, intervalMs);
+      }
+
+      function connect() {
+        clearTimeout(reconnectTimer);
+        clearTimeout(pongTimeout);
+        clearInterval(pollTimer);
+        clearInterval(frameTimer);
+        clearInterval(pingTimer);
+        if (ws) { try { ws.onclose = null; ws.onerror = null; ws.close(); } catch {} ws = null; }
+        if (demoMode) return;
+
+        localStorage.setItem('fg_worker', baseUrl());
+        localStorage.setItem('fg_room', roomName());
+
+        fetchState();
+        startPolling(3000);
+        frameTimer = setInterval(() => {
+          const wsHealthy = ws && ws.readyState === WebSocket.OPEN && (Date.now() - lastWsFrameAt < 2200);
+          if (!wsHealthy && lastState && lastState.pi_online && lastState.telemetry?.stream_enabled !== false) {
+            fetchFrame(Date.now());
+          }
+        }, 500);
+
+        const wsUrl = baseUrl().replace(/^http/, 'ws') + `/api/ws?room=${encodeURIComponent(roomName())}`;
+        el.wsStatus.textContent = '即時連線：連線中...';
+        try {
+          const sock = new WebSocket(wsUrl);
+          ws = sock;
+          sock.binaryType = 'arraybuffer';
+          sock.onopen = () => {
+            if (ws !== sock) return;
+            reconnectDelay = 1000;
+            startPolling(10000);
+            el.wsStatus.textContent = '即時連線：已連線（WS 雙向實時串流）';
+            clearInterval(pingTimer);
+            const sendPing = () => {
+              if (ws !== sock || sock.readyState !== WebSocket.OPEN) return;
+              try {
+                sock.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
+                clearTimeout(pongTimeout);
+                pongTimeout = setTimeout(() => {
+                  if (ws === sock) {
+                    el.wsStatus.textContent = '即時連線：心跳逾時，重新連線中...';
+                    try { sock.close(); } catch {}
+                  }
+                }, 8000);
+              } catch {}
+            };
+            sendPing();
+            pingTimer = setInterval(sendPing, 10000);
+          };
+          sock.onmessage = (ev) => {
+            if (ws !== sock) return;
+            if (ev.data instanceof ArrayBuffer) {
+              lastWsFrameAt = Date.now();
+              lastFrameTs = lastWsFrameAt;
+              renderBlobFrame(new Blob([ev.data], { type: 'image/jpeg' }), '即時 · WS');
+              return;
+            }
+            if (ev.data instanceof Blob) {
+              lastWsFrameAt = Date.now();
+              lastFrameTs = lastWsFrameAt;
+              renderBlobFrame(ev.data, '即時 · WS');
+              return;
+            }
+            try {
+              const msg = JSON.parse(ev.data);
+              if (msg.type === 'pong') {
+                clearTimeout(pongTimeout);
+                if (typeof msg.client_ts === 'number') {
+                  wsRttMs = Math.max(1, Date.now() - msg.client_ts);
+                  el.wsStatus.textContent = `即時連線：已連線（WS 雙向實時 · ${wsRttMs}ms）`;
+                }
+              } else if (msg.type === 'state' && msg.data) {
+                renderState(msg.data);
+              } else if (msg.type === 'frame' && msg.ts && Date.now() - lastWsFrameAt > 1500) {
+                fetchFrame(msg.ts);
+              }
+            } catch {}
+          };
+          sock.onclose = () => {
+            if (ws !== sock) return;
+            clearInterval(pingTimer);
+            clearTimeout(pongTimeout);
+            startPolling(3000);
+            el.wsStatus.textContent = '即時連線：已斷線，自動重連中...';
+            if (!demoMode) {
+              const jitter = Math.round(Math.random() * 350);
+              reconnectTimer = setTimeout(connect, reconnectDelay + jitter);
+              reconnectDelay = Math.min(6000, Math.round(reconnectDelay * 1.5));
+            }
+          };
+          sock.onerror = () => {
+            if (ws !== sock) return;
+            el.wsStatus.textContent = '即時連線：連線錯誤（自動切換備援並重連）';
+          };
+        } catch {
+          el.wsStatus.textContent = '即時連線：不支援，使用 HTTP 輪詢';
+        }
+      }
+
+      if (typeof document !== 'undefined' && document.addEventListener) {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible' && !demoMode) {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+              reconnectDelay = 1000;
+              connect();
+            } else {
+              try { ws.send(JSON.stringify({ type: 'request_state' })); } catch {}
+            }
+          }
+        });
+      }
+      if (typeof window !== 'undefined' && window.addEventListener) {
+        window.addEventListener('online', () => {
+          if (!demoMode) {
+            reconnectDelay = 1000;
+            connect();
+          }
+        });
+      }
+
+      function resetDemoAlarmState() {
+        stopAlarmLoop(false);
+        alarmMutedForAlert = false;
+        lastNotifiedAlertId = null;
+        demoState.telemetry.alert_active = false;
+        demoState.telemetry.alert_id = null;
+        demoState.telemetry.status = 'standby';
+        demoState.telemetry.grace_remaining = 0;
+        demoState.telemetry.fall_detection_enabled = false;
+      }
+
+      el.connectBtn.addEventListener('click', () => {
+        const wasDemo = demoMode;
+        demoMode = false;
+        clearInterval(demoTimer);
+        if (wasDemo) resetDemoAlarmState();
+        el.demoModeBtn.textContent = '切換離線模擬';
+        connect();
+        resyncExistingPushSubscription();
+      });
+      el.cancelAlertBtn.addEventListener('click', () => sendCommand({ type: 'cancel_alert' }));
+      el.ackAlertBtn.addEventListener('click', () => sendCommand({ type: 'ack_alert' }));
+      el.simFallBtn.addEventListener('click', () => {
+        ensureAudioUnlocked();
+        sendCommand({ type: 'simulate_fall' });
+      });
+      el.centerBtn.addEventListener('click', () => sendCommand({ type: 'center_gimbal' }));
+      el.dpadCenter.addEventListener('click', () => sendCommand({ type: 'center_gimbal' }));
+      el.privacyBtn.addEventListener('click', () => {
+        const currentlyOn = lastState?.telemetry?.stream_enabled !== false;
+        sendCommand({ type: 'set_stream', enabled: !currentlyOn });
+      });
+      el.trackingBtn.addEventListener('click', () => {
+        const currentlyOn = lastState?.telemetry?.tracking_enabled !== false;
+        sendCommand({ type: 'toggle_tracking', enabled: !currentlyOn });
+      });
+      el.reselectTargetBtn.addEventListener('click', () => {
+        sendCommand('reselect_target', {});
+      });
+      el.detectBtn.addEventListener('click', () => {
+        ensureAudioUnlocked();
+        const t = lastState?.telemetry || {};
+        const isDetectActive = Boolean(t.fall_detection_enabled) || t.status === 'monitoring' || t.status === 'grace' || t.status === 'alert' || Boolean(t.alert_active);
+        if (isDetectActive) {
+          stopAlarmLoop(false);
+          sendCommand({ type: 'toggle_detection', enabled: false });
+        } else {
+          sendCommand({ type: 'toggle_detection', enabled: true });
+        }
+      });
+      el.notifyBtn.addEventListener('click', async () => {
+        ensureAudioUnlocked();
+        playAlarmBurst(true);
+        await syncPushSubscription(true);
+      });
+      el.testNotifyBtn.addEventListener('click', async () => {
+        ensureAudioUnlocked();
+        playAlarmBurst(true);
+        speakAlert('測試警報音效與通知正常');
+        if (hasNotification && Notification.permission === 'default') {
+          try {
+            await Notification.requestPermission();
+          } catch {}
+          updateNotifyStatusUI();
+        }
+        const localShown = await showBrowserNotification(
+          'FallGuard 測試推播通知',
+          '手機推播與警報音效運作正常，偵測到跌倒時將立即提醒您。',
+          'fallguard-test-' + Date.now(),
+          null,
+          'info'
+        );
+        if (demoMode) {
+          el.pushFeedback.textContent = localShown
+            ? '已於離線模擬模式播放測試音效並發送本地通知。'
+            : '已播放測試警報音效並顯示頁內通知（系統通知權限未授權）。';
+          return;
+        }
+        try {
+          const res = await fetch(`${baseUrl()}/api/push/test?room=${encodeURIComponent(roomName())}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title: 'FallGuard 測試推播通知', body: '手機推播與警報音效運作正常。' }),
+          });
+          const result = await res.json().catch(() => ({}));
+          if (res.ok && result.ok) {
+            el.pushFeedback.textContent = `測試音效已播放，遠端推播已送出（成功 ${result.sent ?? 0} 台裝置）。`;
+          } else {
+            el.pushFeedback.textContent = localShown
+              ? '已播放測試音效並顯示本地通知。'
+              : '已播放測試音效；尚未訂閱遠端背景推播。';
+          }
+        } catch {
+          el.pushFeedback.textContent = localShown
+            ? '已播放測試音效並顯示本地通知（中繼測試請求未連線）。'
+            : '已播放測試音效；中繼推播測試暫時無法連線。';
+        }
+      });
+      if (el.voiceAlertBtn) {
+        el.voiceAlertBtn.addEventListener('click', () => {
+          ensureAudioUnlocked();
+          voiceAlertEnabled = !voiceAlertEnabled;
+          el.voiceAlertBtn.textContent = voiceAlertEnabled ? '語音警報：開' : '語音警報：關';
+          el.voiceAlertBtn.classList.toggle('is-active', voiceAlertEnabled);
+          if (!voiceAlertEnabled) {
+            try { if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel(); } catch {}
+          }
+        });
+      }
+      el.muteAlarmBtn.addEventListener('click', () => {
+        alarmMutedForAlert = true;
+        stopAlarmLoop(true);
+        el.pushFeedback.textContent = '目前警報音效已靜音（若觸發新的跌倒警報仍會重新響鈴）。';
+      });
+      if (el.sensitivityGroup && el.sensitivityGroup.querySelectorAll) {
+        el.sensitivityGroup.querySelectorAll('[data-sensitivity]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const lvl = btn.dataset.sensitivity;
+            syncSensitivityUI(lvl);
+            sendCommand({ type: 'set_sensitivity', level: lvl });
+          });
+        });
+      }
+      document.querySelectorAll('.dpad [data-dpan]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          sendCommand({
+            type: 'nudge_gimbal',
+            dpan: Number(btn.dataset.dpan),
+            dtilt: Number(btn.dataset.dtilt),
+          });
+        });
+      });
+      el.graceRange.addEventListener('input', () => {
+        const secs = Number(el.graceRange.value);
+        el.graceValLabel.textContent = secs <= 0 ? '0 秒（即時警報）' : `${secs} 秒`;
+      });
+      el.applyGraceBtn.addEventListener('click', () => {
+        sendCommand({ type: 'set_grace', seconds: Number(el.graceRange.value) });
+      });
+      el.demoModeBtn.addEventListener('click', () => {
+        demoMode = !demoMode;
+        el.demoModeBtn.textContent = demoMode ? '切回實機連線' : '切換離線模擬';
+        clearInterval(demoTimer);
+        if (demoMode) {
+          if (ws) { try { ws.close(); } catch {} ws = null; }
+          clearInterval(pollTimer);
+          clearInterval(frameTimer);
+          el.wsStatus.textContent = '即時連線：離線模擬模式';
+          renderState(demoState);
+          demoTimer = setInterval(() => {
+            const t = demoState.telemetry;
+            if (t.status === 'grace') {
+              t.grace_remaining = Math.max(0, t.grace_remaining - 0.5);
+              if (t.grace_remaining <= 0) {
+                t.status = 'alert';
+                t.alert_active = true;
+                t.alert_id = 'demo-' + Date.now();
+                demoState.events.unshift({ ts: Date.now(), level: 'danger', title: '緊急跌倒警報已觸發', detail: '緩衝倒數結束未取消' });
+              }
+              renderState(demoState);
+            }
+          }, 500);
+        } else {
+          resetDemoAlarmState();
+          connect();
+        }
+      });
+
+      updateNotifyStatusUI();
+      if (hasServiceWorker && hasNotification && Notification.permission === 'granted') {
+        syncPushSubscription(false);
+      } else if (hasServiceWorker) {
+        registerSw().catch(() => {});
+      }
+      connect();
+    })();
+  </script>
+</body>
+</html>

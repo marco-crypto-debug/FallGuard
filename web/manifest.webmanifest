@@ -1,0 +1,25 @@
+{
+  "name": "FallGuard — 長者居家跌倒守護系統",
+  "short_name": "FallGuard",
+  "description": "FallGuard 單雲台本地 AI 長者跌倒偵測與家屬即時守護平台。",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f5f7",
+  "theme_color": "#D71920",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
