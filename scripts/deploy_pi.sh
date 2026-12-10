@@ -32,6 +32,8 @@ for f in \
   "$ROOT_DIR/pi/fall_detector.py" \
   "$ROOT_DIR/pi/benchmark_fall.py" \
   "$ROOT_DIR/pi/start_fallguard.sh" \
+  "$ROOT_DIR/pi/local_relay.py" \
+  "$ROOT_DIR/pi/launch_local_fallguard.sh" \
   "$FALL_MODEL_LOCAL"
 do
   if [ ! -f "$f" ]; then
@@ -48,7 +50,9 @@ node "$PI_REMOTE" --timeout 120 --upload "$ROOT_DIR/pi/fall_guard.py" "/home/gro
 node "$PI_REMOTE" --timeout 120 --upload "$ROOT_DIR/pi/fall_detector.py" "/home/group4/gimbal/fall_detector.py"
 node "$PI_REMOTE" --timeout 120 --upload "$ROOT_DIR/pi/benchmark_fall.py" "/home/group4/gimbal/benchmark_fall.py"
 node "$PI_REMOTE" --timeout 120 --upload "$ROOT_DIR/pi/start_fallguard.sh" "/home/group4/gimbal/start_fallguard.sh"
-node "$PI_REMOTE" --timeout 30 "chmod +x /home/group4/gimbal/start_fallguard.sh"
+node "$PI_REMOTE" --timeout 120 --upload "$ROOT_DIR/pi/local_relay.py" "/home/group4/gimbal/local_relay.py"
+node "$PI_REMOTE" --timeout 120 --upload "$ROOT_DIR/pi/launch_local_fallguard.sh" "/home/group4/gimbal/launch_local_fallguard.sh"
+node "$PI_REMOTE" --timeout 30 "chmod +x /home/group4/gimbal/start_fallguard.sh /home/group4/gimbal/launch_local_fallguard.sh"
 
 echo "[3/5] Uploading user-trained fall model to /home/group4/gimbal/fall_best.pt (preserving best.pt & best_ncnn_model)..."
 node "$PI_REMOTE" --timeout 1800 --upload "$FALL_MODEL_LOCAL" "/home/group4/gimbal/fall_best.pt"

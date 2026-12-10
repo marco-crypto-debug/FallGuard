@@ -32,10 +32,10 @@ done
 
 if [ "$SKIP_DEPLOY" -eq 0 ]; then
   echo "[1/4] Deploying Cloudflare Worker (fallguard-relay)..."
-  npx --prefix "$ROOT_DIR/worker" wrangler deploy --config "$ROOT_DIR/worker/wrangler.toml"
+  npx --yes wrangler deploy --config "$ROOT_DIR/worker/wrangler.toml"
 
   echo "[2/4] Deploying Cloudflare Pages Web Console (hku-fallguard.pages.dev)..."
-  npx wrangler pages deploy "$ROOT_DIR/web" --project-name hku-fallguard --commit-dirty=true
+  npx --yes wrangler pages deploy "$ROOT_DIR/web" --project-name hku-fallguard --commit-dirty=true
 else
   echo "[1/4] Skipping Cloudflare Worker deploy (--skip-deploy)"
   echo "[2/4] Skipping Cloudflare Web Console deploy (--skip-deploy)"

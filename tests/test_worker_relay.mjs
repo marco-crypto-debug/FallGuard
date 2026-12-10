@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -583,5 +584,216 @@ test('Web Push RFC 8292 VAPID JWT, RFC 8291 aes128gcm headers/payload, idempoten
     assert.equal(outboundCalls.length, 0, '410 Gone endpoint must be pruned from room storage');
   } finally {
     globalThis.fetch = origFetch;
+  }
+});
+
+function createMockD1Database() {
+  const sqlite = new DatabaseSync(':memory:');
+
+  function wrapStatement(sql, boundArgs = []) {
+    return {
+      bind(...args) {
+        const normalized = args.map((v) => (v === undefined ? null : v));
+        return wrapStatement(sql, normalized);
+      },
+      async run() {
+        const stmt = sqlite.prepare(sql);
+        const info = stmt.run(...boundArgs);
+        return {
+          success: true,
+          meta: {
+            changes: Number(info.changes || 0),
+            last_row_id: Number(info.lastInsertRowid || 0),
+          },
+        };
+      },
+      async first(colName) {
+        const stmt = sqlite.prepare(sql);
+        const row = stmt.get(...boundArgs);
+        if (!row) return null;
+        if (typeof colName === 'string') {
+          return Object.prototype.hasOwnProperty.call(row, colName) ? row[colName] : null;
+        }
+        return { ...row };
+      },
+      async all() {
+        const stmt = sqlite.prepare(sql);
+        const rows = stmt.all(...boundArgs).map((r) => ({ ...r }));
+        return {
+          success: true,
+          results: rows,
+          meta: {},
+        };
+      },
+    };
+  }
+
+  return {
+    prepare(sql) {
+      return wrapStatement(sql);
+    },
+    async batch(stmts) {
+      const out = [];
+      for (const s of stmts) {
+        out.push(await s.run());
+      }
+      return out;
+    },
+    close() {
+      sqlite.close();
+    },
+  };
+}
+
+test('DO quota exhaustion automatically falls back to handleRoomWithD1 across all room APIs', async () => {
+  const db = createMockD1Database();
+  const waitUntilPromises = [];
+  const ctx = {
+    waitUntil(p) {
+      waitUntilPromises.push(Promise.resolve(p));
+    },
+    async flushWaitUntil() {
+      while (waitUntilPromises.length > 0) {
+        const batch = waitUntilPromises.splice(0, waitUntilPromises.length);
+        await Promise.allSettled(batch);
+      }
+    },
+  };
+
+  let doAttempts = 0;
+  const env = {
+    DB: db,
+    ROOM: {
+      idFromName(name) {
+        return { name };
+      },
+      get() {
+        return {
+          async fetch() {
+            doAttempts += 1;
+            throw new Error('Exceeded allowed volume of requests in Durable Objects free tier.');
+          },
+        };
+      },
+    },
+  };
+
+  async function req(urlPath, init = {}) {
+    const request = new Request(`https://relay.test${urlPath}`, init);
+    const res = await workerMod.default.fetch(request, env, ctx);
+    await ctx.flushWaitUntil();
+    return res;
+  }
+
+  try {
+    // 1. Initial /api/state hits DO, catches quota error, falls back to handleRoomWithD1
+    const stateRes = await req('/api/state?room=d1fallback');
+    assert.equal(stateRes.status, 200);
+    const stateJson = await stateRes.json();
+    assert.equal(stateJson.ok, true);
+    assert.equal(stateJson.pi_online, false);
+    assert.equal(stateJson.telemetry.status, 'offline');
+    assert.equal(doAttempts, 1);
+
+    // /api/health reports backend='d1' once DO quota exhaustion has tripped
+    const healthRes = await req('/api/health');
+    assert.equal(healthRes.status, 200);
+    const healthJson = await healthRes.json();
+    assert.equal(healthJson.ok, true);
+    assert.equal(healthJson.backend, 'd1');
+
+    // 2. /api/push/vapid-key generates and persists a 65-byte P-256 key in D1
+    const vapidRes = await req('/api/push/vapid-key?room=d1fallback');
+    assert.equal(vapidRes.status, 200);
+    const vapidJson = await vapidRes.json();
+    assert.equal(vapidJson.ok, true);
+    const rawVapid = b64urlDecode(vapidJson.publicKey);
+    assert.equal(rawVapid.length, 65);
+    assert.equal(rawVapid[0], 0x04);
+    assert.equal(doAttempts, 1, 'Subsequent requests must bypass DO once quota exhausted');
+
+    // 3. /api/command queues command in D1
+    const cmdRes = await req('/api/command?room=d1fallback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'toggle_detection', enabled: true }),
+    });
+    assert.equal(cmdRes.status, 200);
+    const cmdJson = await cmdRes.json();
+    assert.equal(cmdJson.ok, true);
+    assert.equal(cmdJson.queued.type, 'toggle_detection');
+
+    // 4. /api/pi/telemetry persists state and drains queued command once
+    const tel1Res = await req('/api/pi/telemetry?room=d1fallback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'monitoring', posture: 'standing', pan: 2048, tilt: 1900, fps: 15.0 }),
+    });
+    assert.equal(tel1Res.status, 200);
+    const tel1Json = await tel1Res.json();
+    assert.equal(tel1Json.ok, true);
+    assert.equal(tel1Json.commands.length, 1);
+    assert.equal(tel1Json.commands[0].type, 'toggle_detection');
+
+    const tel2Res = await req('/api/pi/telemetry?room=d1fallback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'monitoring', posture: 'standing' }),
+    });
+    assert.equal(tel2Res.status, 200);
+    const tel2Json = await tel2Res.json();
+    assert.equal(tel2Json.commands.length, 0);
+
+    // 5. /api/pi/alert sets alert state and logs event in D1
+    const alertRes = await req('/api/pi/alert?room=d1fallback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ alert_id: 'd1-alert-1', posture: 'fall', confidence: 0.96 }),
+    });
+    assert.equal(alertRes.status, 200);
+    const alertJson = await alertRes.json();
+    assert.equal(alertJson.ok, true);
+    assert.equal(alertJson.alert_id, 'd1-alert-1');
+    assert.equal(alertJson.event.type, 'alert');
+
+    const stateAfterAlert = await (await req('/api/state?room=d1fallback')).json();
+    assert.equal(stateAfterAlert.pi_online, true);
+    assert.equal(stateAfterAlert.telemetry.alert_active, true);
+    assert.equal(stateAfterAlert.telemetry.status, 'alert');
+
+    // 6. /api/pi/frame -> /api/frame round-trip through D1 fallback
+    const frameBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
+    const postFrameRes = await req('/api/pi/frame?room=d1fallback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'image/jpeg' },
+      body: frameBytes,
+    });
+    assert.equal(postFrameRes.status, 200);
+    const postFrameJson = await postFrameRes.json();
+    assert.equal(postFrameJson.ok, true);
+    assert.equal(postFrameJson.bytes, frameBytes.length);
+
+    const getFrameRes = await req('/api/frame?room=d1fallback');
+    assert.equal(getFrameRes.status, 200);
+    assert.equal(getFrameRes.headers.get('content-type'), 'image/jpeg');
+    const gotBytes = new Uint8Array(await getFrameRes.arrayBuffer());
+    assert.deepEqual(gotBytes, frameBytes);
+
+    // Verify rows were actually persisted in SQLite tables
+    const roomRow = await db
+      .prepare('SELECT vapid_jwk_json, telemetry_json FROM fg_rooms WHERE room = ?')
+      .bind('d1fallback')
+      .first();
+    assert.ok(roomRow?.vapid_jwk_json, 'Expected VAPID JWK persisted in fg_rooms');
+    assert.equal(JSON.parse(roomRow.telemetry_json).alert_id, 'd1-alert-1');
+
+    const frameRow = await db
+      .prepare('SELECT frame_b64, frame_ts FROM fg_frames WHERE room = ?')
+      .bind('d1fallback')
+      .first();
+    assert.ok(frameRow?.frame_b64, 'Expected frame_b64 persisted in fg_frames');
+    assert.ok(Number(frameRow.frame_ts) > 0);
+  } finally {
+    db.close();
   }
 });
