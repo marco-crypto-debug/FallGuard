@@ -99,3 +99,115 @@ python3 pi/benchmark_fall.py --synthetic
 /home/group4/gimbal/.venv/bin/python /home/group4/gimbal/benchmark_fall.py \
   --video-dir /path/to/videos
 ```
+# FallGuard — Elderly Home Fall Protection and Single-Gimbal AI Tracking System
+
+FallGuard combines local NCNN edge inference on a Raspberry Pi 5, person-locking and tracking with a two-axis STS serial gimbal, real-time relaying through Cloudflare Workers (with D1 and Durable Objects as redundant backends, plus WebSockets), and a Traditional Chinese web console that supports PWA features, mobile web push notifications, and alarm sounds.
+
+---
+
+## 1. System Architecture and Model Integration
+
+### Remote online services (Cloudflare)
+- **Main web console (Cloudflare Pages):** `https://hku-fallguard.pages.dev`
+- **Backup static console (Workers Static Assets mirror):** `https://fallguard-web.marcoattck.workers.dev`
+- **Real-time relay service (Relay Worker):** `https://fallguard-relay.marcoattck.workers.dev`
+
+> `https://hku-fallguard.pages.dev` uses `web/_worker.js` to proxy `/api/*` HTTP requests and `/api/ws` WebSocket connections to the Relay Worker, keeping the console and API on the same origin.
+
+### Raspberry Pi 5 (`HKUAI`) models and hardware
+- **Person/head tracking model:** `/home/group4/gimbal/best_ncnn_model` (reuses the existing `head` / `helmet` detection model to maintain stable, low-latency single-person lock-on tracking)
+- **Custom-trained fall-detection model:** `/home/group4/gimbal/fall_best_ncnn_model` (converted from `/Users/marco/Downloads/results/best.pt`; supports the classes `Fall Detected`, `Sitting`, and `Walking`)
+- **Pose geometry comparison model:** `/home/group4/gimbal/yolo11n-pose_ncnn_model` (COCO 17 keypoints, combined with torso angle, aspect ratio, height-compression ratio, and descent speed in a temporal fusion classifier; used for evaluation comparisons and `pose` / `hybrid` modes)
+- **Gimbal serial control:** `/dev/ttyUSB0`, baud rate `115200`, `pan_dir = -1`, `tilt_dir = -1` (center position `2048`)
+- **Camera device:** `/dev/video0`
+
+---
+
+## 2. One-Command Startup and Deployment
+
+### One-command local startup (recommended)
+```bash
+# Deploy the Relay Worker and main web console (hku-fallguard.pages.dev), start the Pi agent,
+# check connectivity, and automatically open the console in a browser
+./start_all.sh
+
+# If cloud deployment is already complete, only restart the Pi and verify connectivity
+# (does not deploy to the cloud or automatically open a browser)
+./start_all.sh --skip-deploy --no-open
+```
+
+### Deploy to a remote Raspberry Pi
+```bash
+# Stop old processes, upload pi/*.py and start_fallguard.sh, preserve existing tracking models,
+# export NCNN models, and start the system
+./scripts/deploy_pi.sh
+```
+
+### Start or restart directly on the Raspberry Pi
+```bash
+bash /home/group4/gimbal/start_fallguard.sh
+```
+
+---
+
+## 3. Web Console Operation
+
+1. **Preview and detection-box interpretation (yellow / green boxes):**
+   - **Before tracking starts (preview mode):** All detected faces/heads are outlined in **yellow**. The candidate target closest to the center of the frame—the one about to be locked onto—is outlined in **green**.
+   - **After tracking starts and a target is locked:** The system continues tracking that single target, associating identities across frames and matching the face box with the full-body fall-detection box. The locked target’s face box, full-body bounding box, and pose labels (such as `Fall Detected`, `Sitting`, `Walking`, `pre_fall`, and `falling`) are outlined in **green**. If the target falls and their face is temporarily no longer visible, the system continues using the full-body track to assess fall status. Other people in the frame remain outlined in **yellow**.
+
+2. **Switching the locked target (reselecting a target):**
+   - If multiple people are in view or you need to choose a different primary tracking target, click **“Reselect Target.”** This sends a `reselect_target` command, releases the current lock, and locks onto the person closest to the center of the frame.
+
+3. **Early fall warnings and sensitivity settings (N7):**
+   - The system supports **pre-fall and early-fall warnings**. It can immediately trigger a `pre_fall` (pre-fall) or `falling` (fall in progress) warning when it detects features such as a rapid drop in head/body center of gravity, a sudden change in body aspect ratio, or accelerating forward torso lean. It does not have to wait until the person is fully on the ground before issuing an alert.
+   - **Immediate alerts by default (0-second delay):** The alert delay defaults to **0 seconds** (immediate alert). Once monitoring is active, detection of `pre_fall`, `falling`, or `Fall Detected` immediately updates the alert status, sends a mobile notification, and plays a two-tone alarm. The interface also allows you to set a delay of 0–15 seconds.
+   - **Low / medium / high sensitivity:** The console offers three sensitivity settings: **“Low (fewer false alarms),” “Medium (standard),”** and **“High (earliest warning).”** You can adjust the warning threshold in real time to suit the care environment and tolerance for false alarms.
+
+4. **Manually starting fall detection (four-state synchronized button):**
+   - After confirming that the gimbal is centered and tracking is stable, click **“Start Fall Detection”** to manually enable detection:
+     - `Standby`: **“Start Fall Detection”** (tracking only; no fall alerts)
+     - `Monitoring`: **“Stop Fall Detection (Monitoring)”**
+     - `Suspected Fall — Countdown` (appears only when the configured delay is greater than 0): **“Suspected Fall Detected (Xs countdown)”**
+     - `Alarm Triggered`: **“Fall Alarm Triggered! (Click to stop/reset)”**
+
+5. **Enabling mobile push notifications and alarm sounds:**
+   - Click **“Enable Mobile Push Notifications and Alarm Sounds”** to authorize browser notifications, register the Service Worker (`sw.js`), create a Web Push subscription, and unlock the Web Audio two-tone emergency alarm. On iOS Safari, follow the prompt to **“Add to Home Screen”** to enable background push notifications.
+   - Use **“Test Push Notification and Sound”** to test them, or **“Mute Alarm Sound”** to silence the alarm.
+
+---
+
+## 4. Testing and Model Evaluation Commands
+
+### Unit and integration tests (run locally)
+```bash
+# Tests for Pi gimbal control, target locking, and pre-fall / fall-detection modules
+python3 -m unittest tests/test_pi_gimbal_and_detector.py
+
+# Tests for the Cloudflare Worker relay, state machine, and RFC 8291/8292 Web Push
+node tests/test_worker_relay.mjs
+
+# Tests for the web console and PWA Service Worker contract
+node tests/test_web_console.mjs
+```
+
+### R3 fall-detection model evaluation (synthetic scenarios and Raspberry Pi 5 NCNN tests)
+```bash
+# Mode A: deterministic local synthetic-scenario comparison
+# Compares head_heuristic, pose_bbox_only, fallguard_pose_temporal, and custom_fall_yolo,
+# including the number of frames of early warning
+python3 pi/benchmark_fall.py --synthetic
+
+# Mode B: Run NCNN camera latency and detection tests on a Raspberry Pi 5
+# (Stop fall_guard.py first if it is using /dev/video0)
+/home/group4/gimbal/.venv/bin/python /home/group4/gimbal/benchmark_fall.py \
+  --live-camera --frames 60 \
+  --model /home/group4/gimbal/best_ncnn_model \
+  --fall-model /home/group4/gimbal/fall_best_ncnn_model \
+  --pose-model /home/group4/gimbal/yolo11n-pose_ncnn_model
+
+# Mode B (video-folder evaluation): Use recorded videos to validate accuracy,
+# false-alarm rate, and inference latency
+/home/group4/gimbal/.venv/bin/python /home/group4/gimbal/benchmark_fall.py \
+  --video-dir /path/to/videos
+```
