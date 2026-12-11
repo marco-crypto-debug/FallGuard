@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Elderly Guarder – Fall Detection</title>
+  <meta name="description" content="Elderly Guarder – Multi-person real-time fall detection. Runs fully in the browser." />
+  <style>
+    :root {
+      --bg: #0b1220;
+      --card: #141c2e;
+      --border: #243047;
+      --text: #e8eef9;
+      --muted: #8b9bb8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --blue: #3b82f6;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    header {
+      background: linear-gradient(180deg, #121a2b 0%, var(--bg) 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 18px 20px;
+      text-align: center;
+    }
+
+    .logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.55rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .logo-icon {
+      width: 36px;
+      height: 36px;
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      font-size: 1.2rem;
+    }
+
+    .tagline {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin-top: 4px;
+    }
+
+    main {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 24px 16px 60px;
+    }
+
+    .grid {
+      display: grid;
+      gap: 20px;
+    }
+
+    @media (min-width: 800px) {
+      .grid {
+        grid-template-columns: 1fr 300px;
+        align-items: start;
+      }
+    }
+
+    .camera-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.35);
+    }
+
+    .video-wrap {
+      position: relative;
+      background: #000;
+      aspect-ratio: 4 / 3;
+      max-height: 540px;
+    }
+
+    #video {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      background: #000;
+    }
+
+    #canvas {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+    }
+
+    .fall-banner {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      background: linear-gradient(90deg, #dc2626, #b91c1c);
+      color: white;
+      text-align: center;
+      padding: 14px 12px;
+      font-size: 1.2rem;
+      font-weight: 700;
+      display: none;
+      z-index: 20;
+      animation: pulse 0.55s ease-in-out infinite alternate;
+    }
+    .fall-banner.show { display: block; }
+
+    @keyframes pulse {
+      from { opacity: 1; }
+      to   { opacity: 0.8; }
+    }
+
+    .camera-placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: #0a0f1a;
+      color: var(--muted);
+      z-index: 5;
+      text-align: center;
+      padding: 20px;
+    }
+    .camera-placeholder.hidden { display: none; }
+    .camera-placeholder .icon { font-size: 3rem; opacity: 0.6; }
+
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 14px 16px;
+      border-top: 1px solid var(--border);
+      background: #0f172a;
+    }
+
+    button {
+      padding: 11px 18px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: transform 0.12s, opacity 0.12s, background 0.15s;
+    }
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    #startBtn {
+      background: var(--green);
+      color: #052e16;
+      flex: 1;
+      min-width: 140px;
+    }
+    #startBtn:hover:not(:disabled) { background: #16a34a; }
+
+    #stopBtn { background: #334155; color: white; }
+    #stopBtn:hover:not(:disabled) { background: #475569; }
+
+    #resetBtn { background: var(--blue); color: white; }
+    #resetBtn:hover:not(:disabled) { background: #2563eb; }
+
+    .side-panel { display: flex; flex-direction: column; gap: 16px; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+    }
+
+    .card h2 {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    .status-value { font-size: 1.1rem; font-weight: 600; }
+    .status-value.idle { color: var(--muted); }
+    .status-value.ready { color: var(--green); }
+    .status-value.detecting { color: #38bdf8; }
+    .status-value.fall { color: var(--red); }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 6px 0;
+      font-size: 0.92rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .stat-row:last-child { border-bottom: none; }
+    .stat-label { color: var(--muted); }
+
+    .slider-row { margin-top: 6px; }
+    .slider-row label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.88rem;
+      margin-bottom: 6px;
+      color: var(--muted);
+    }
+    input[type="range"] { width: 100%; accent-color: var(--green); }
+
+    .tips ul {
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+    .tips li { margin-bottom: 5px; }
+
+    .privacy {
+      font-size: 0.82rem;
+      color: var(--muted);
+      background: #0f172a;
+      border-radius: 10px;
+      padding: 12px 14px;
+      border: 1px dashed var(--border);
+    }
+    .privacy strong { color: var(--text); }
+
+    footer {
+      text-align: center;
+      padding: 24px 16px 40px;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    footer a { color: #7dd3fc; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">
+      <div class="logo-icon">🛡️</div>
+      <span>Elderly Guarder</span>
+    </div>
+    <p class="tagline">Multi-person fall detection • High sensitivity • Privacy-first</p>
+  </header>
+
+  <main>
+    <div class="grid">
+      <div class="camera-card">
+        <div class="video-wrap">
+          <div id="placeholder" class="camera-placeholder">
+            <div class="icon">📷</div>
+            <div>Camera is off</div>
+            <div style="font-size:0.9rem">Click “Connect Camera” to begin</div>
+          </div>
+          <video id="video" playsinline muted></video>
+          <canvas id="canvas"></canvas>
+          <div id="fallBanner" class="fall-banner">⚠ FALL DETECTED — Check on the person!</div>
+        </div>
+
+        <div class="controls-bar">
+          <button id="startBtn">Connect Camera</button>
+          <button id="stopBtn" disabled>Stop</button>
+          <button id="resetBtn" disabled>Reset Alert</button>
+        </div>
+      </div>
+
+      <div class="side-panel">
+        <div class="card">
+          <h2>Status</h2>
+          <div id="status" class="status-value idle">Waiting to start</div>
+          <div style="margin-top:12px">
+            <div class="stat-row">
+              <span class="stat-label">People detected</span>
+              <span id="personStatus">0</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">Falls detected</span>
+              <span id="fallCount">0</span>
+            </div>
+            <div class="stat-row">
+              <span class="stat-label">Camera</span>
+              <span id="camStatus">Off</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Sensitivity</h2>
+          <div class="slider-row">
+            <label>
+              <span>Fall sensitivity</span>
+              <span id="sensValue">Very High</span>
+            </label>
+            <input type="range" id="sensitivity" min="15" max="90" value="28" step="1" />
+          </div>
+          <p style="font-size:0.78rem;color:var(--muted);margin-top:8px">
+            Default is very high. Move right only if you get too many false alarms.
+          </p>
+        </div>
+
+        <div class="card tips">
+          <h2>How it works</h2>
+          <ul>
+            <li>Detects <strong>up to 6 people</strong> at once.</li>
+            <li>Watches each person for: rapid hip drop, body going horizontal, and collapse.</li>
+            <li>Green skeleton = tracking. Red = that person triggered a fall.</li>
+            <li>Alarm sounds immediately on fall.</li>
+            <li>Click <strong>Reset Alert</strong> to stop sound and continue.</li>
+          </ul>
+        </div>
+
+        <div class="privacy">
+          <strong>Privacy:</strong> Video never leaves your device.  
+          All AI runs locally in the browser.
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    Elderly Guarder • Multi-person • High sensitivity<br />
+    Drag this file to <a href="https://app.netlify.com/drop" target="_blank" rel="noopener">Netlify Drop</a> for a free public link.
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-core"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-converter"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-webgl"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection"></script>
+
+  <script>
+    // ========== Elements ==========
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const statusEl = document.getElementById("status");
+    const fallBanner = document.getElementById("fallBanner");
+    const placeholder = document.getElementById("placeholder");
+    const personStatus = document.getElementById("personStatus");
+    const fallCountEl = document.getElementById("fallCount");
+    const camStatus = document.getElementById("camStatus");
+    const sensitivitySlider = document.getElementById("sensitivity");
+    const sensValue = document.getElementById("sensValue");
+
+    // ========== State ==========
+    let detector = null;
+    let animationId = null;
+    let isRunning = false;
+    let anyFallActive = false;
+    let fallCount = 0;
+
+    // Higher sensitivity by default (lower number = more sensitive)
+    let DROP_THRESHOLD = 28;
+
+    // Per-person trackers: id -> { hipHistory, standingHipY, uprightFrames, fallen, lastSeen }
+    const trackers = new Map();
+    const SHORT_HISTORY = 5;
+    const MIN_CONFIDENCE = 0.2;
+    const TRACKER_TIMEOUT_MS = 1500;
+
+    // Colors for different people
+    const PERSON_COLORS = [
+      "#22c55e", "#38bdf8", "#a78bfa", "#f472b6", "#fbbf24", "#34d399"
+    ];
+
+    // ========== Alarm ==========
+    let audioCtx = null;
+    let alarmInterval = null;
+
+    function initAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    }
+
+    function playBeep() {
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.type = "square";
+      osc.frequency.value = 920;
+      gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.32);
+      osc.start(audioCtx.currentTime);
+      osc.stop(audioCtx.currentTime + 0.32);
+    }
+
+    function startAlarm() {
+      initAudio();
+      playBeep();
+      if (alarmInterval) clearInterval(alarmInterval);
+      alarmInterval = setInterval(playBeep, 650);
+    }
+
+    function stopAlarm() {
+      if (alarmInterval) {
+        clearInterval(alarmInterval);
+        alarmInterval = null;
+      }
+    }
+
+    // ========== UI helpers ==========
+    function setStatus(text, type = "idle") {
+      statusEl.textContent = text;
+      statusEl.className = "status-value " + type;
+    }
+
+    function updateSensitivityLabel(val) {
+      if (val <= 30) sensValue.textContent = "Very High";
+      else if (val <= 50) sensValue.textContent = "High";
+      else if (val <= 70) sensValue.textContent = "Medium";
+      else sensValue.textContent = "Low";
+    }
+
+    sensitivitySlider.addEventListener("input", (e) => {
+      DROP_THRESHOLD = Number(e.target.value);
+      updateSensitivityLabel(DROP_THRESHOLD);
+    });
+    updateSensitivityLabel(DROP_THRESHOLD);
+
+    // ========== Load MULTI-POSE model ==========
+    async function loadModel() {
+      setStatus("Loading multi-person AI model…", "idle");
+      try {
+        const detectorConfig = {
+          modelType: poseDetection.movenet.modelType.MULTIPOSE_LIGHTNING,
+          enableTracking: true,
+          trackerType: poseDetection.TrackerType.BoundingBox
+        };
+        detector = await poseDetection.createDetector(
+          poseDetection.SupportedModels.MoveNet,
+          detectorConfig
+        );
+        setStatus("Ready — connect your camera", "ready");
+      } catch (err) {
+        console.error(err);
+        setStatus("Failed to load AI model", "fall");
+      }
+    }
+
+    // ========== Camera ==========
+    async function startCamera() {
+      try {
+        initAudio();
+        setStatus("Requesting camera…", "idle");
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+
+        placeholder.classList.add("hidden");
+        isRunning = true;
+        anyFallActive = false;
+        trackers.clear();
+
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+        resetBtn.disabled = false;
+        camStatus.textContent = "On";
+        setStatus("Watching…", "detecting");
+
+        detectLoop();
+      } catch (err) {
+        console.error(err);
+        setStatus("Camera access denied", "fall");
+        alert("Please allow camera permission and try again.");
+      }
+    }
+
+    function stopCamera() {
+      isRunning = false;
+      stopAlarm();
+      if (animationId) {
+        cancelAnimationFrame(animationId);
+        animationId = null;
+      }
+      if (video.srcObject) {
+        video.srcObject.getTracks().forEach(t => t.stop());
+        video.srcObject = null;
+      }
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      trackers.clear();
+      placeholder.classList.remove("hidden");
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+      camStatus.textContent = "Off";
+      personStatus.textContent = "0";
+      fallBanner.classList.remove("show");
+      setStatus("Camera stopped", "idle");
+    }
+
+    function resetAlert() {
+      anyFallActive = false;
+      fallBanner.classList.remove("show");
+      stopAlarm();
+      for (const t of trackers.values()) {
+        t.fallen = false;
+      }
+      if (isRunning) setStatus("Watching…", "detecting");
+    }
+
+    // ========== Main loop ==========
+    async function detectLoop() {
+      if (!isRunning || !detector) return;
+
+      const poses = await detector.estimatePoses(video, {
+        maxPoses: 6,
+        flipHorizontal: false
+      });
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      const now = Date.now();
+
+      if (poses && poses.length > 0) {
+        personStatus.textContent = String(poses.length);
+
+        poses.forEach((pose, index) => {
+          const id = (pose.id !== undefined && pose.id !== null) ? pose.id : index;
+
+          if (!trackers.has(id)) {
+            trackers.set(id, {
+              hipHistory: [],
+              standingHipY: null,
+              uprightFrames: 0,
+              fallen: false,
+              lastSeen: now,
+              colorIndex: id % PERSON_COLORS.length
+            });
+          }
+
+          const tracker = trackers.get(id);
+          tracker.lastSeen = now;
+
+          drawPerson(pose, tracker, id);
+          checkPersonFall(pose, tracker, id);
+        });
+      } else {
+        personStatus.textContent = "0";
+      }
+
+      // Remove old trackers
+      for (const [id, t] of trackers) {
+        if (now - t.lastSeen > TRACKER_TIMEOUT_MS) {
+          trackers.delete(id);
+        }
+      }
+
+      animationId = requestAnimationFrame(detectLoop);
+    }
+
+    // ========== Draw one person ==========
+    function drawPerson(pose, tracker, id) {
+      const kp = pose.keypoints;
+      const color = tracker.fallen ? "#ef4444" : PERSON_COLORS[tracker.colorIndex];
+
+      for (const p of kp) {
+        if (p.score > MIN_CONFIDENCE) {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+          ctx.fillStyle = color;
+          ctx.fill();
+        }
+      }
+
+      const connections = [
+        [0, 1], [0, 2], [1, 3], [2, 4],
+        [5, 6], [5, 7], [7, 9], [6, 8], [8, 10],
+        [5, 11], [6, 12],
+        [11, 12], [11, 13], [13, 15], [12, 14], [14, 16]
+      ];
+
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = color;
+      ctx.lineCap = "round";
+
+      for (const [i, j] of connections) {
+        const a = kp[i], b = kp[j];
+        if (a.score > MIN_CONFIDENCE && b.score > MIN_CONFIDENCE) {
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
+      }
+
+      const nose = kp[0];
+      if (nose && nose.score > 0.15) {
+        ctx.font = "bold 12px system-ui";
+        ctx.fillStyle = tracker.fallen ? "#fecaca" : color;
+        const label = tracker.fallen ? ("P" + id + " FALL") : ("P" + id);
+        ctx.fillText(label, nose.x - 14, nose.y - 12);
+      }
+    }
+
+    // ========== Fall logic (high sensitivity, multi-person) ==========
+    // Research-based: rapid hip drop + torso horizontal + body collapse + wide aspect
+    function checkPersonFall(pose, tracker, id) {
+      if (tracker.fallen) return;
+
+      const kp = pose.keypoints;
+      const leftHip = kp[11];
+      const rightHip = kp[12];
+      const leftShoulder = kp[5];
+      const rightShoulder = kp[6];
+      const nose = kp[0];
+
+      let hipY = null;
+      if (leftHip.score > MIN_CONFIDENCE && rightHip.score > MIN_CONFIDENCE) {
+        hipY = (leftHip.y + rightHip.y) / 2;
+      } else if (leftHip.score > MIN_CONFIDENCE) {
+        hipY = leftHip.y;
+      } else if (rightHip.score > MIN_CONFIDENCE) {
+        hipY = rightHip.y;
+      }
+      if (hipY === null) return;
+
+      tracker.hipHistory.push(hipY);
+      if (tracker.hipHistory.length > SHORT_HISTORY) {
+        tracker.hipHistory.shift();
+      }
+
+      // Torso inclination
+      let isHorizontal = false;
+      let torsoAngleFactor = 0;
+      if (leftShoulder.score > MIN_CONFIDENCE && rightShoulder.score > MIN_CONFIDENCE) {
+        const shoulderY = (leftShoulder.y + rightShoulder.y) / 2;
+        const dy = Math.abs(hipY - shoulderY);
+        if (dy < 95) {
+          isHorizontal = true;
+          torsoAngleFactor = Math.max(0, 1 - dy / 95);
+        }
+      }
+
+      // Bounding box aspect (wider when lying)
+      let aspectWide = false;
+      const visible = kp.filter(function(p) { return p.score > MIN_CONFIDENCE; });
+      if (visible.length >= 4) {
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (let i = 0; i < visible.length; i++) {
+          const p = visible[i];
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.y > maxY) maxY = p.y;
+        }
+        const w = maxX - minX;
+        const h = maxY - minY;
+        if (h > 10 && w / h > 1.15) aspectWide = true;
+      }
+
+      // Learn standing height when upright
+      const looksUpright = !isHorizontal && torsoAngleFactor < 0.35;
+      if (looksUpright) {
+        tracker.uprightFrames++;
+        if (tracker.uprightFrames > 6) {
+          if (tracker.standingHipY === null) {
+            tracker.standingHipY = hipY;
+          } else {
+            tracker.standingHipY = tracker.standingHipY * 0.85 + hipY * 0.15;
+          }
+        }
+      } else {
+        tracker.uprightFrames = 0;
+      }
+
+      // Rapid drop
+      let rapidDrop = false;
+      if (tracker.hipHistory.length >= 3) {
+        const dropAmount = tracker.hipHistory[tracker.hipHistory.length - 1] - tracker.hipHistory[0];
+        if (dropAmount > DROP_THRESHOLD * 0.55) rapidDrop = true;
+      }
+
+      // Much lower than standing
+      let muchLower = false;
+      if (tracker.standingHipY !== null) {
+        const fromStanding = hipY - tracker.standingHipY;
+        if (fromStanding > DROP_THRESHOLD * 0.7) muchLower = true;
+      }
+
+      // Head dropped
+      let headDropped = false;
+      if (nose && nose.score > 0.2 && tracker.standingHipY !== null) {
+        if (nose.y > tracker.standingHipY - 20) headDropped = true;
+      }
+
+      // High-sensitivity score (OR-style)
+      let score = 0;
+      if (rapidDrop) score += 2;
+      if (muchLower) score += 2;
+      if (isHorizontal) score += 1.5;
+      if (aspectWide) score += 1;
+      if (headDropped) score += 1;
+      if (torsoAngleFactor > 0.5) score += 1;
+
+      if (score >= 2.5 || (rapidDrop && (isHorizontal || muchLower))) {
+        triggerFall(tracker, id);
+      }
+    }
+
+    function triggerFall(tracker, id) {
+      if (tracker.fallen) return;
+      tracker.fallen = true;
+      fallCount += 1;
+      fallCountEl.textContent = fallCount;
+
+      if (!anyFallActive) {
+        anyFallActive = true;
+        fallBanner.classList.add("show");
+        setStatus("FALL DETECTED!", "fall");
+        startAlarm();
+      }
+    }
+
+    // ========== Events ==========
+    startBtn.addEventListener("click", startCamera);
+    stopBtn.addEventListener("click", stopCamera);
+    resetBtn.addEventListener("click", resetAlert);
+
+    loadModel();
+  </script>
+</body>
+</html>
